@@ -40,6 +40,16 @@ match oa_shine oa_shine 0 "addbot tony 3" "addbot liz 3" "addbot penguin 3"
 match ps37ctf2 ps37ctf2 4 "team red" "addbot sarge 3 red" "addbot major 3 red" \
   "addbot tony 3 blue" "addbot liz 3 blue" "addbot penguin 3 blue"
 
+match czest1tourney czest1tourney 0 "addbot sarge 3" "addbot major 3" "addbot tony 3"
+match dm6ish dm6ish 0 "addbot liz 3" "addbot penguin 3" "addbot grism 3"
+match slimefac slimefac 0 "addbot sarge 3" "addbot major 3" "addbot tony 3"
+match oa_rpg3dm2 oa_rpg3dm2 0 "addbot liz 3" "addbot penguin 3" "addbot grism 3"
+match oa_shouse oa_shouse 0 "addbot sarge 3" "addbot major 3" "addbot tony 3"
+for map in ps9ctf oasago1 czest3ctf; do
+  match $map $map 4 "team red" "addbot sarge 3 red" "addbot major 3 red" \
+    "addbot tony 3 blue" "addbot liz 3 blue" "addbot penguin 3 blue"
+done
+
 # Fire every weapon, use the team skins of the unrepresented model, and die once.
 fire=""
 for w in 1 2 3 4 5 6 7 8 9; do

@@ -1,5 +1,5 @@
-// Finding the Quake III Arena 1.32 files: pak0.pk3 from the player's own
-// copy, and the free 1.32 point release pak1.pk3 to pak8.pk3 from the site.
+// Finding the Quake III Arena 1.32 files, pak0.pk3 to pak8.pk3, in the player's
+// own copy. The site supplies none of them.
 
 export const PAK_SIZES: Record<string, number> = {
   'pak0.pk3': 479_493_658,
@@ -15,13 +15,8 @@ export const PAK_SIZES: Record<string, number> = {
 
 export const RETAIL_NAMES = Object.keys(PAK_SIZES);
 
-/** The base game file the site does not ship; the player picks their own. */
-export const USER_PAKS = ['pak0.pk3'];
-
-/** The free 1.32 point release, published in public/quake3/baseq3/. */
-export const SITE_PAKS = RETAIL_NAMES.filter(name => !USER_PAKS.includes(name));
-
-export const SITE_PAK_SHA256: Record<string, string> = {
+/** pak1 to pak8 are the 1.32 point release, the same in every patched copy. */
+export const PAK_SHA256: Record<string, string> = {
   'pak1.pk3': 'd4ffd60b4b414c3419499e321b6f5c2e933cf082df85823ad2d6ae2f803e1682',
   'pak2.pk3': 'ccae938a2f13a03b24902d675181d516a431699701ed88023a307f34b5bcd58c',
   'pak3.pk3': 'd03c0a0e06b99f9ecca2be7389f57faed406e85f7c09b9c56afdfa53ba25e312',
@@ -34,8 +29,6 @@ export const SITE_PAK_SHA256: Record<string, string> = {
 
 export const isPakName = (name: string) => Object.hasOwn(PAK_SIZES, name.toLowerCase());
 
-export const isUserPak = (name: string) => USER_PAKS.includes(name.toLowerCase());
-
 export interface Candidate {
   /** Path inside what was picked, or just the file name for a loose file. */
   path: string;
@@ -47,35 +40,31 @@ const sizeMatches = (file: File) => file.size === PAK_SIZES[file.name.toLowerCas
 const parentOf = (path: string) => path.split('/').at(-2)?.toLowerCase() ?? '';
 
 /** One file per name: the one of the expected size, else the first. */
-function onePerName(files: File[], names: string[]): File[] {
+function onePerName(files: File[]): File[] {
   const chosen = new Map<string, File>();
   for (const file of files) {
     const name = file.name.toLowerCase();
     const held = chosen.get(name);
     if (!held || (!sizeMatches(held) && sizeMatches(file))) chosen.set(name, file);
   }
-  return names.flatMap(name => chosen.get(name) ?? []);
+  return RETAIL_NAMES.flatMap(name => chosen.get(name) ?? []);
 }
 
 /**
- * pak0.pk3 from the player's baseq3 folder. Team Arena uses the same name in
+ * The pak files of a baseq3 folder. Team Arena uses the same names in
  * missionpack/, so that folder is never used, and if there is a baseq3/ folder
- * nothing else is. The point release files are supplied by the site.
+ * nothing else is.
  */
 export function selectPaks(candidates: Candidate[]): File[] {
   const paks = candidates.filter(
     ({ path, file }) => isPakName(file.name) && parentOf(path) !== 'missionpack',
   );
   const base = paks.filter(({ path }) => parentOf(path) === 'baseq3');
-  return onePerName(
-    (base.length ? base : paks).map(({ file }) => file),
-    USER_PAKS,
-  );
+  return onePerName((base.length ? base : paks).map(({ file }) => file));
 }
 
-/** Adds a new pick to an earlier one. A new file replaces an old one of the same name. */
-export const mergePaks = (held: File[], picked: File[]) =>
-  onePerName([...picked, ...held], USER_PAKS);
+/** Adds a new pick to an earlier one. A new file wins, unless only the old one has the right size. */
+export const mergePaks = (held: File[], picked: File[]) => onePerName([...picked, ...held]);
 
 export const oddSizes = (files: File[]) =>
   files.filter(file => !sizeMatches(file)).map(file => file.name.toLowerCase());

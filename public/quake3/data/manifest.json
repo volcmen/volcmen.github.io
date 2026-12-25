@@ -35,6 +35,54 @@
       "bytes": 1387305,
       "sha256": "da40b76bb5302d841c96ff0bfa9980aaa17641091a48ec6e58c016f296ba18f3",
       "map": "ps37ctf2"
+    },
+    {
+      "file": "map-czest1tourney.pk3",
+      "bytes": 3131538,
+      "sha256": "e5b7f23de192feef83dd426da4c37b779d5807cecd64448efe583e01719c7197",
+      "map": "czest1tourney"
+    },
+    {
+      "file": "map-dm6ish.pk3",
+      "bytes": 3759336,
+      "sha256": "08afbd6115ee087ce629405fbd63f6a623cc624991191355157e87f86931a1d2",
+      "map": "dm6ish"
+    },
+    {
+      "file": "map-slimefac.pk3",
+      "bytes": 2376869,
+      "sha256": "97699b28709cd8079f92e809249664cd9baeb33d57f5948b2edad3001ae327eb",
+      "map": "slimefac"
+    },
+    {
+      "file": "map-oa_rpg3dm2.pk3",
+      "bytes": 3615769,
+      "sha256": "acb98519dbc4e494bebfc173385b8435d88ffdda1ea32b378bb26d0e9e6f8a67",
+      "map": "oa_rpg3dm2"
+    },
+    {
+      "file": "map-oa_shouse.pk3",
+      "bytes": 2990631,
+      "sha256": "0a258850efac4860d598d427696057ad4cdda61802c90f7b166f1cf16e25326f",
+      "map": "oa_shouse"
+    },
+    {
+      "file": "map-ps9ctf.pk3",
+      "bytes": 1747756,
+      "sha256": "76d658a06be002aedaf5bbe73a06f6dbc855692f35a2dc57795b009cc00cc16e",
+      "map": "ps9ctf"
+    },
+    {
+      "file": "map-oasago1.pk3",
+      "bytes": 2861053,
+      "sha256": "817ed395e5a9b79cc4df4f4f99e4fde3fc78094e46f1025ffe1d8aa4136c93b1",
+      "map": "oasago1"
+    },
+    {
+      "file": "map-czest3ctf.pk3",
+      "bytes": 4830088,
+      "sha256": "0ecf8a2f71c6bfe453523243b571cf16a8c1a25fd500a22b26e8e614262f4f9a",
+      "map": "czest3ctf"
     }
   ]
 }

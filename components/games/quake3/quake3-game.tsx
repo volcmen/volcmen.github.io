@@ -10,7 +10,7 @@ import { LanHost } from './lan-host';
 import { Loading } from './loading';
 import { Lobby } from './lobby';
 import { usePointerLock } from './use-pointer-lock';
-import { useQuake3Session } from './use-session';
+import { isHost, useQuake3Session } from './use-session';
 import { useTouchOnly } from './use-touch-only';
 
 export function Quake3Game() {
@@ -20,6 +20,7 @@ export function Quake3Game() {
   const touchOnly = useTouchOnly();
   const { request, phase, room, error, warning, friends, players } = session;
   const playing = phase === 'playing';
+  const hosting = isHost(request?.kind);
   const leaveRef = useRef<HTMLButtonElement>(null);
   const locked = usePointerLock(stageRef, leaveRef, playing);
 
@@ -97,7 +98,7 @@ export function Quake3Game() {
             {playing && request.kind !== 'single' && (
               <span role="status">
                 {players === null ? 'Counting players...' : `Players in the match: ${players}`}
-                {request.kind !== 'join' && `, friends connected: ${friends}`}
+                {hosting && `, friends connected: ${friends}`}
               </span>
             )}
           </div>
@@ -116,9 +117,7 @@ export function Quake3Game() {
         <p className="mt-2 text-xs text-muted-foreground">
           Click the picture to capture the mouse. While it is captured the page cannot be clicked:
           press Esc to release it. F8 moves the keyboard to the Leave button.
-          {request.kind !== 'single' &&
-            request.kind !== 'join' &&
-            ' Keep this tab open: your browser runs the match for everyone.'}
+          {hosting && ' Keep this tab open: your browser runs the match for everyone.'}
         </p>
       )}
 

@@ -34,15 +34,22 @@ async function boot(message) {
   // Built next to this file in public/quake3/, not next to the source.
   const built = new URL('./ioq3ded.min.js', import.meta.url).href;
   const factory = (await import(built)).default;
+  let engine;
   server = await factory({
     arguments: message.args,
     q3net: { send, recv: () => queue.shift() },
     print: line => self.postMessage({ type: 'print', line }),
     printErr: line => self.postMessage({ type: 'print', line }),
     onAbort: reason => self.postMessage({ type: 'abort', reason: String(reason) }),
-    onExit: code => self.postMessage({ type: 'exit', code }),
+    onExit: code => {
+      const reason = code
+        ? engine.ccall('Q3_Cvar', 'string', ['string'], ['com_errorMessage'])
+        : '';
+      self.postMessage({ type: 'exit', code, reason });
+    },
     preRun: [
       instance => {
+        engine = instance;
         const root = `/${message.baseGame}`;
         instance.FS.mkdirTree(root);
         // WORKERFS reads the Blobs on demand instead of copying them.

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
+import { RETAIL_NAMES } from '../components/games/quake3/retail-paks';
 import { createPreviewHandler } from './preview';
 
 describe('Bun static preview', () => {
@@ -68,6 +69,17 @@ describe('Bun static preview', () => {
     expect(post.headers.get('allow')).toBe('GET, HEAD');
     const malformed = await fetch(new URL('/%ZZ', server.url));
     expect(malformed.status).toBe(400);
+  });
+
+  test('serves the Quake III files from a chosen folder, on 127.0.0.1 only', async () => {
+    const baseq3 = join(root, 'own-baseq3');
+    await expect(createPreviewHandler(root, baseq3)).rejects.toThrow('Missing Quake III file');
+    for (const name of RETAIL_NAMES) await Bun.write(join(baseq3, name), name);
+    const handler = await createPreviewHandler(root, baseq3);
+    const get = (host: string) =>
+      handler(new Request(`http://${host}/quake3/baseq3/${RETAIL_NAMES[0]}`));
+    expect(await get('127.0.0.1').text()).toBe(RETAIL_NAMES[0] as string);
+    expect(get('192.168.0.2').status).toBe(404);
   });
 
   test('fails clearly before starting if the site has not been built', async () => {

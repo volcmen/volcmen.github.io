@@ -25,7 +25,11 @@ docker create --name "$NAME" --cpus "$CPUS" --memory "$MEMORY" \
 
 stage=$(mktemp -d)
 mkdir "$stage/in"
-cp "$here/web-transport.patch" "$here/container-build.sh" "$here/third-party-web.txt" "$stage/in/"
+# Everything in /in also goes into the source archive.
+mkdir "$stage/in/web"
+cp "$here/README.md" "$here/build.sh" "$here/container-build.sh" "$here/third-party-web.txt" \
+  "$here/web-transport.patch" "$here/qvm-demo.patch" "$stage/in/"
+cp "$here"/web/* "$stage/in/web/"
 docker cp "$stage/in" "$NAME:/in"
 rm -r "${stage:?}"
 
@@ -41,6 +45,6 @@ cp "$here"/web/client.html "$here"/web/client.js "$here"/web/server-worker.js "$
 sums=$here/SHA256SUMS
 if [ "${UPDATE_SUMS:-0}" = 1 ]; then
   (cd "$out" && shasum -a 256 COPYING.txt THIRD-PARTY.txt ioq3ded.min.js ioq3ded.wasm \
-    ioquake3.min.js ioquake3.wasm) >"$sums"
+    ioquake3.min.js ioquake3.wasm demo/*.pk3 source/*.tar.xz) >"$sums"
 fi
 (cd "$out" && shasum -a 256 -c "$sums")

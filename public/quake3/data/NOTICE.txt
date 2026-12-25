@@ -21,3 +21,16 @@ made on 2026-12-24:
 No image, sound, model, map or game code file has been altered.
 
 No data from Quake III Arena is included. "Quake" is a trademark of its owner.
+
+Maps added on 2026-12-25, one pk3 each with its own scripts/<map>.arena, whose
+bot list is limited to the characters included here:
+
+  czest1tourney  The Space Spire            Adam "Czestmyr" Vojtech
+  dm6ish         Darkest Hour               Wouter "Aardappel" van Oortmerssen,
+                                            Maik "SavageX" Merten, leileilol
+  slimefac       Slime Facility             cosmo
+  oa_rpg3dm2     Trial By Error             Robert P. Gove Jr "R.P.G."
+  oa_shouse      Strange House              Jonathan "Amphetamine" Garrod
+  ps9ctf         Obey 9                     PsiScythe
+  oasago1        Sago's Inner Castle        Poul "sago007" Sander
+  czest3ctf      Holy Wars                  Adam "Czestmyr" Vojtech

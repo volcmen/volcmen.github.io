@@ -6,15 +6,18 @@ import { type FormEvent, useEffect, useState, useSyncExternalStore } from 'react
 import { Button } from '@/components/ui/button';
 
 import { FIELD, Labelled, PANEL } from './fields';
-import { GameData } from './game-data';
+import { type DataChoice, GameData } from './game-data';
 import {
+  DEMO_MAPS,
   FREE_MAPS,
+  groupMaps,
   inviteFromHash,
   type MapChoice,
   missingRetailFiles,
   RETAIL_MAPS,
   SKILLS,
 } from './options';
+import { resetSettings } from './settings';
 import type { Kind, StartRequest } from './use-session';
 
 const CTF = 4;
@@ -35,6 +38,13 @@ function MapField({
   disabled?: boolean;
   onChange: (id: string) => void;
 }) {
+  const groups = groupMaps(maps);
+  const options = (members: MapChoice[]) =>
+    members.map(map => (
+      <option key={map.id} value={map.id}>
+        {map.title}
+      </option>
+    ));
   return (
     <Labelled label="Map">
       <select
@@ -43,11 +53,13 @@ function MapField({
         disabled={disabled}
         onChange={event => onChange(event.target.value)}
       >
-        {maps.map(map => (
-          <option key={map.id} value={map.id}>
-            {map.title}
-          </option>
-        ))}
+        {groups.length > 1
+          ? groups.map(([label, members]) => (
+              <optgroup key={label} label={label}>
+                {options(members)}
+              </optgroup>
+            ))
+          : options(maps)}
       </select>
     </Labelled>
   );
@@ -109,8 +121,9 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
   );
   const [name, setName] = useState('Player');
   const [local, setLocal] = useState<boolean | null>(null);
-  const [retail, setRetail] = useState(false);
+  const [choice, setChoice] = useState<DataChoice>('free');
   const [files, setFiles] = useState<File[]>([]);
+  const [demo, setDemo] = useState<File | null>(null);
   const [skill, setSkill] = useState(2);
   const [soloMap, setSoloMap] = useState('');
   const [soloBots, setSoloBots] = useState(3);
@@ -121,6 +134,7 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
   const [typed, setTyped] = useState<string | null>(null);
   const [pasted, setPasted] = useState('');
   const [inviteError, setInviteError] = useState('');
+  const [resetNote, setResetNote] = useState('');
 
   useEffect(() => {
     const check = async () => {
@@ -131,23 +145,44 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
     void check().then(setLocal, () => setLocal(false));
   }, []);
 
-  const maps = local || retail ? RETAIL_MAPS : FREE_MAPS;
+  const maps = local ? RETAIL_MAPS : { free: FREE_MAPS, demo: DEMO_MAPS, own: RETAIL_MAPS }[choice];
   const find = (id: string) => maps.find(map => map.id === id);
   const solo = find(soloMap) ?? (maps[0] as MapChoice);
-  const ffaMaps = maps.filter(map => !map.ctf);
-  const ctfMap = maps.find(map => map.ctf) as MapChoice;
-  const hosted =
-    hostMode === CTF
-      ? ctfMap
-      : (ffaMaps.find(map => map.id === hostMap) ?? (ffaMaps[0] as MapChoice));
-  const blocked =
-    local === null || (retail && missingRetailFiles(files.map(file => file.name)).length > 0);
+  const ctfMaps = maps.filter(map => map.ctf);
+  // The demo has no capture the flag.
+  const mode = ctfMaps.length ? hostMode : 0;
+  const hostMaps = mode === CTF ? ctfMaps : maps.filter(map => !map.ctf);
+  const hosted = hostMaps.find(map => map.id === hostMap) ?? (hostMaps[0] as MapChoice);
+  const incomplete =
+    choice === 'own' && missingRetailFiles(files.map(file => file.name)).length > 0;
+  const needed =
+    choice === 'demo' && !demo
+      ? 'Get the demo and accept its licence, or switch to OpenArena.'
+      : incomplete
+        ? 'Select pak0.pk3 to pak8.pk3, or switch to OpenArena.'
+        : '';
+  const blocked = local === null || (!local && needed !== '');
+  // The files section opens when a picked set is not whole. Only the player
+  // closes it, so that completing a set does not take the focus away.
+  const [filesOpen, setFilesOpen] = useState(false);
+  const partial = incomplete && files.length > 0;
+  const [wasPartial, setWasPartial] = useState(false);
+  if (partial !== wasPartial) {
+    setWasPartial(partial);
+    if (partial) setFilesOpen(true);
+  }
+
+  const data = (): StartRequest['data'] => {
+    if (local) return { game: 'baseq3', files: 'local' };
+    if (choice === 'own') return { game: 'baseq3', files };
+    return choice === 'demo' && demo ? { game: 'demoq3', pak: demo } : { game: 'baseoa' };
+  };
 
   const request = (kind: Kind, patch: Partial<StartRequest> = {}) =>
     onStart({
       kind,
       playerName: name,
-      retail: local ? 'local' : retail ? files : null,
+      data: data(),
       map: solo.id,
       gameType: solo.ctf ? CTF : 0,
       bots: soloBots,
@@ -159,8 +194,8 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
   // In team games the engine fills each team to this size plus one.
   const hostSettings = {
     map: hosted.id,
-    gameType: hostMode,
-    bots: hostMode === CTF ? teamSize - 1 : hostBots,
+    gameType: mode,
+    bots: mode === CTF ? teamSize - 1 : hostBots,
   };
 
   const join = (event: FormEvent) => {
@@ -196,9 +231,7 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
         <Users className="size-4" aria-hidden /> Join
       </Button>
       <p className="text-xs text-muted-foreground">
-        {retail && blocked
-          ? 'Select pak0.pk3 or switch to OpenArena.'
-          : 'The host and players must use the same game data.'}
+        {(!local && needed) || 'The host and players must use the same game data.'}
       </p>
     </form>
   );
@@ -214,11 +247,25 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
         />
       </Labelled>
       {local === false && (
-        <details className={PANEL}>
+        <details
+          className={PANEL}
+          open={filesOpen}
+          onToggle={event => setFilesOpen(event.currentTarget.open)}
+        >
           <summary className="cursor-pointer text-sm">
-            {retail ? 'Quake III Arena files' : 'OpenArena included · No files needed'}
+            {choice === 'free' && 'Game data: OpenArena · No files needed (change)'}
+            {choice === 'demo' &&
+              (demo ? 'Game data: Quake III demo' : 'Game data: demo not ready')}
+            {choice === 'own' &&
+              (incomplete ? 'Quake III Arena files: some are missing' : 'Game data: your files')}
           </summary>
-          <GameData retail={retail} files={files} onRetail={setRetail} onFiles={setFiles} />
+          <GameData
+            choice={choice}
+            files={files}
+            onChoice={setChoice}
+            onFiles={setFiles}
+            onDemo={setDemo}
+          />
         </details>
       )}
       {invite && joinCard}
@@ -241,20 +288,15 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
           <Labelled label="Mode">
             <select
               className={FIELD}
-              value={hostMode}
+              value={mode}
               onChange={event => setHostMode(Number(event.target.value))}
             >
               <option value={0}>Free for all</option>
-              <option value={CTF}>Capture the flag</option>
+              {ctfMaps.length > 0 && <option value={CTF}>Capture the flag</option>}
             </select>
           </Labelled>
-          <MapField
-            maps={hostMode === CTF ? [ctfMap] : ffaMaps}
-            value={hosted.id}
-            disabled={hostMode === CTF}
-            onChange={setHostMap}
-          />
-          {hostMode === CTF ? (
+          <MapField maps={hostMaps} value={hosted.id} onChange={setHostMap} />
+          {mode === CTF ? (
             <CountField
               label="Team size (bots fill empty places)"
               value={teamSize}
@@ -334,6 +376,26 @@ export function Lobby({ onStart }: { onStart: (request: StartRequest) => void })
           </form>
         </div>
       </details>
+
+      <div className="flex flex-wrap items-center gap-3 text-sm">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            setResetNote(
+              resetSettings()
+                ? 'Game settings are back to their defaults.'
+                : 'This browser does not keep game settings.',
+            )
+          }
+        >
+          Reset game settings
+        </Button>
+        <span role="status" className="text-muted-foreground">
+          {resetNote || 'Keys, mouse, view and volume are kept in this browser.'}
+        </span>
+      </div>
     </div>
   );
 }

@@ -44,7 +44,12 @@ export const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
 const ICE_GATHER_MS = 4000;
 const CONNECT_MS = 120_000;
 const MANUAL_CONNECT_MS = 600_000;
-const MAX_BUFFERED_BYTES = 256 * 1024;
+// A packet is dropped, not queued, when this much is already waiting: queued
+// snapshots are only stale ones (256 KB is 2 s of them at 1 Mbit/s). The largest
+// burst is the gamestate on joining, at most 16 KB, which the engine sends in
+// fragments of about 1 KB. The last one still finds less than this waiting, so
+// the whole of it gets through an empty queue however slow the link is.
+const MAX_BUFFERED_BYTES = 16 * 1024;
 // Per peer and per second. A client sends at most 125 packets a second and a
 // server sends a few fragments per snapshot; this is far above both.
 const MAX_MESSAGES_PER_SECOND = 600;

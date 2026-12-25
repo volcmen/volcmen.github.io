@@ -36,22 +36,31 @@ async function sha256(path: string): Promise<string> {
   return hash.digest('hex');
 }
 
-async function git(cwd: string, ...args: string[]) {
-  const child = Bun.spawn(['git', ...args], { cwd, stdout: 'inherit', stderr: 'inherit' });
+async function git(cwd: string, args: string[], env = process.env) {
+  const child = Bun.spawn(['git', ...args], { cwd, env, stdout: 'inherit', stderr: 'inherit' });
   if ((await child.exited) !== 0) throw new Error(`git ${args.join(' ')} failed`);
 }
 
 async function archive(source: Source, commit: string, path: string) {
   const work = await mkdtemp(join(tmpdir(), 'game-source-'));
   try {
-    await git(work, 'init', '-q');
-    await git(work, 'fetch', '-q', '--depth', '1', source.url, commit);
+    await git(work, ['init', '-q']);
+    await git(work, ['fetch', '-q', '--depth', '1', source.url, commit]);
     const prefix = `${source.file.replace(/\.tar$/, '')}/`;
-    // Fixed settings, so that every machine writes the same bytes.
+    // Settings from this machine must not change the bytes. Git does not promise
+    // the same tar from every version; the checksum below shows a difference.
     await git(
       work,
-      ...['-c', 'core.autocrlf=false', '-c', 'core.eol=lf', '-c', 'tar.umask=0022'],
-      ...['archive', '--format=tar', `--prefix=${prefix}`, `--output=${path}`, commit],
+      [
+        ...['-c', 'core.attributesFile=/dev/null', '-c', 'tar.umask=0022'],
+        ...['archive', '--format=tar', `--prefix=${prefix}`, `--output=${path}`, commit],
+      ],
+      {
+        ...process.env,
+        GIT_ATTR_NOSYSTEM: '1',
+        GIT_CONFIG_GLOBAL: '/dev/null',
+        GIT_CONFIG_NOSYSTEM: '1',
+      },
     );
   } finally {
     await rm(work, { recursive: true, force: true });

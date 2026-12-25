@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { inviteFromHash, missingRetailFiles } from './options';
-import { USER_PAKS } from './retail-paks';
+import { RETAIL_NAMES } from './retail-paks';
 import { createRoomCode, formatRoomCode, parseRoomCode, roomLink } from './signalling';
 
 describe('Quake III room codes and links', () => {
@@ -37,7 +37,9 @@ describe('Quake III room codes and links', () => {
   });
 
   test('lists the retail files that are missing', () => {
-    expect(missingRetailFiles(['pak1.pk3'])).toEqual(USER_PAKS);
-    expect(missingRetailFiles(['PAK0.PK3'])).toEqual([]);
+    expect(missingRetailFiles(['pak1.pk3'])).toEqual(
+      RETAIL_NAMES.filter(name => name !== 'pak1.pk3'),
+    );
+    expect(missingRetailFiles(RETAIL_NAMES.map(name => name.toUpperCase()))).toEqual([]);
   });
 });

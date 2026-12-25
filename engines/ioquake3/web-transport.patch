@@ -1,5 +1,5 @@
 diff --git i/cmake/platforms/emscripten.cmake w/cmake/platforms/emscripten.cmake
-index 6948845..73afc4e 100644
+index 6948845..85dde36 100644
 --- i/cmake/platforms/emscripten.cmake
 +++ w/cmake/platforms/emscripten.cmake
 @@ -8,7 +8,7 @@ set(CMAKE_EXECUTABLE_SUFFIX ".js")
@@ -44,7 +44,7 @@ index 6948845..73afc4e 100644
  
  if(EMSCRIPTEN_PRELOAD_FILE)
 diff --git i/code/client/cl_main.c w/code/client/cl_main.c
-index d8c8c66..7fcd81b 100644
+index d8c8c66..cef8b95 100644
 --- i/code/client/cl_main.c
 +++ w/code/client/cl_main.c
 @@ -22,6 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
@@ -57,10 +57,10 @@ index d8c8c66..7fcd81b 100644
  #include <limits.h>
  
  #include "../sys/sys_local.h"
-@@ -3542,6 +3545,13 @@ void CL_Sayto_f( void ) {
- CL_Init
- ====================
- */
+@@ -3537,6 +3540,13 @@ void CL_Sayto_f( void ) {
+ 	CL_AddReliableCommand(va("tell %i \"%s\"", clientNum, p ), qfalse);
+ }
+ 
 +#ifdef __EMSCRIPTEN__
 +EMSCRIPTEN_KEEPALIVE int Q3_ClientState( void )
 +{
@@ -68,14 +68,14 @@ index d8c8c66..7fcd81b 100644
 +}
 +#endif
 +
- void CL_Init( void ) {
- 	Com_Printf( "----- Client Initialization -----\n" );
- 
+ /*
+ ====================
+ CL_Init
 @@ -3607,7 +3617,11 @@ void CL_Init( void ) {
  
  	cl_showMouseRate = Cvar_Get ("cl_showmouserate", "0", 0);
  
-+	#ifdef __EMSCRIPTEN__
++#ifdef __EMSCRIPTEN__
 +	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ROM);
 +#else
  	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ARCHIVE);
@@ -84,26 +84,52 @@ index d8c8c66..7fcd81b 100644
  	cl_conXOffset = Cvar_Get ("cl_conXOffset", "0", 0);
  #ifdef __APPLE__
 diff --git i/code/qcommon/common.c w/code/qcommon/common.c
-index d97312c..2d97200 100644
+index d97312c..cbecce4 100644
 --- i/code/qcommon/common.c
 +++ w/code/qcommon/common.c
-@@ -3144,6 +3144,15 @@ void Com_Frame( void ) {
+@@ -365,6 +365,10 @@ void QDECL Com_Error( int code, const char *fmt, ... ) {
+ }
+ 
+ 
++#ifdef __EMSCRIPTEN__
++void Com_WriteConfiguration( void );
++#endif
++
+ /*
+ =============
+ Com_Quit_f
+@@ -377,6 +381,11 @@ void Com_Quit_f( void ) {
+ 	// don't try to shutdown if we are in a recursive error
+ 	char *p = Cmd_Args( );
+ 	if ( !com_errorEntered ) {
++#ifdef __EMSCRIPTEN__
++		// A setting changed in this frame is not written yet, and the page
++		// reads the file after the exit.
++		Com_WriteConfiguration( );
++#endif
+ 		// Some VMs might execute "quit" command directly,
+ 		// which would trigger an unload of active VM error.
+ 		// Sys_Quit will kill this process anyways, so
+@@ -3144,6 +3153,18 @@ void Com_Frame( void ) {
  	else
  		minMsec = 1;
  
-+#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
-+	// A web worker must return to its event loop to receive packets, so run
-+	// the frame when it is due instead of waiting for it here.
++#ifdef __EMSCRIPTEN__
++	// Never wait here: packets arrive only after returning to the event loop.
 +	if(com_sv_running->integer)
 +		SV_SendQueuedPackets();
 +	NET_Sleep(0);
++#ifdef DEDICATED
++	// The timer ticks more often than the server runs frames. The client is
++	// paced by requestAnimationFrame and runs every time.
 +	if(Com_TimeVal(minMsec))
 +		return;
++#endif
 +#else
  	do
  	{
  		if(com_sv_running->integer)
-@@ -3163,6 +3172,7 @@ void Com_Frame( void ) {
+@@ -3163,6 +3184,7 @@ void Com_Frame( void ) {
  		else
  			NET_Sleep(timeVal - 1);
  	} while(Com_TimeVal(minMsec));
@@ -112,7 +138,7 @@ index d97312c..2d97200 100644
  	IN_Frame();
  
 diff --git i/code/qcommon/net_chan.c w/code/qcommon/net_chan.c
-index e1a27fd..fb801c5 100644
+index e1a27fd..d31a580 100644
 --- i/code/qcommon/net_chan.c
 +++ w/code/qcommon/net_chan.c
 @@ -47,7 +47,13 @@ to the new value before sending out any replies.
@@ -129,6 +155,17 @@ index e1a27fd..fb801c5 100644
  
  #define	FRAGMENT_SIZE			(MAX_PACKETLEN - 100)
  #define	PACKET_HEADER			10			// two ints and a short
+@@ -374,7 +380,9 @@ qboolean Netchan_Process( netchan_t *chan, msg_t *msg ) {
+ 			return qfalse;
+ 		}
+ 
+-		if ( chan->fragmentLength > msg->maxsize ) {
++		// The message is copied in after the 4 byte sequence number. A rejected
++		// one needs no reset: the next sequence starts over.
++		if ( chan->fragmentLength + 4 > msg->maxsize ) {
+ 			Com_Printf( "%s:fragmentLength %i > msg->maxsize\n"
+ 				, NET_AdrToString (chan->remoteAddress ),
+ 				chan->fragmentLength );
 diff --git i/code/qcommon/net_ip.c w/code/qcommon/net_ip.c
 index 294e4c0..ca80693 100644
 --- i/code/qcommon/net_ip.c
@@ -267,15 +304,63 @@ index 294e4c0..ca80693 100644
  	FD_ZERO(&fdr);
  
  	if(ip_socket != INVALID_SOCKET)
+diff --git i/code/server/sv_ccmds.c w/code/server/sv_ccmds.c
+index 6ae530c..a9fe33b 100644
+--- i/code/server/sv_ccmds.c
++++ w/code/server/sv_ccmds.c
+@@ -1507,6 +1507,33 @@ static void SV_CompletePlayerName( char *args, int argNum ) {
+ 	}
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/*
++==================
++SV_WebDrop_f
++
++The page hosting the match lost the connection to this address. Drop its
++players now instead of waiting for sv_timeout.
++==================
++*/
++static void SV_WebDrop_f( void ) {
++	client_t	*cl;
++	netadr_t	adr;
++	int			i;
++
++	if ( !com_sv_running->integer || !Sys_StringToAdr( Cmd_Argv( 1 ), &adr, NA_IP ) ) {
++		return;
++	}
++
++	for ( i = 0, cl = svs.clients; i < sv_maxclients->integer; i++, cl++ ) {
++		if ( cl->state >= CS_CONNECTED && NET_CompareBaseAdr( cl->netchan.remoteAddress, adr ) ) {
++			SV_DropClient( cl, "lost connection" );
++			cl->lastPacketTime = svs.time;	// in case there is a funny zombie
++		}
++	}
++}
++#endif
++
+ /*
+ ==================
+ SV_AddOperatorCommands
+@@ -1521,6 +1548,9 @@ void SV_AddOperatorCommands( void ) {
+ 	initialized = qtrue;
+ 
+ 	Cmd_AddCommand ("heartbeat", SV_Heartbeat_f);
++#ifdef __EMSCRIPTEN__
++	Cmd_AddCommand ("web_drop", SV_WebDrop_f);
++#endif
+ 	Cmd_AddCommand ("kick", SV_Kick_f);
+ #ifndef STANDALONE
+ 	if(!com_standalone->integer)
 diff --git i/code/server/sv_init.c w/code/server/sv_init.c
-index 063b87c..ea4a1ca 100644
+index 063b87c..dc1092e 100644
 --- i/code/server/sv_init.c
 +++ w/code/server/sv_init.c
 @@ -669,7 +669,11 @@ void SV_Init (void)
  	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP );
  	Cvar_Get ("nextmap", "", CVAR_TEMP );
  
-+	#ifdef __EMSCRIPTEN__
++#ifdef __EMSCRIPTEN__
 +	sv_allowDownload = Cvar_Get ("sv_allowDownload", "0", CVAR_SERVERINFO | CVAR_ROM);
 +#else
  	sv_allowDownload = Cvar_Get ("sv_allowDownload", "0", CVAR_SERVERINFO);
@@ -299,10 +384,25 @@ index 88435bf..8c1abfb 100644
  	char		remaining[1024];
  	// TTimo - scaled down to accumulate, but not overflow anything network wise, print wise etc.
 diff --git i/code/sys/sys_main.c w/code/sys/sys_main.c
-index e3b63cb..abea0f3 100644
+index e3b63cb..39078d4 100644
 --- i/code/sys/sys_main.c
 +++ w/code/sys/sys_main.c
-@@ -777,6 +777,29 @@ void Sys_SigHandler( int signal )
+@@ -318,7 +318,14 @@ static Q_NO_RETURN void Sys_Exit( int exitCode )
+ 
+ 	Sys_PlatformExit( );
+ 
++#ifdef __EMSCRIPTEN__
++	// The main loop keeps the runtime alive, so exit() would not call the
++	// page's onExit and the next frame would run on a shut down engine.
++	emscripten_cancel_main_loop( );
++	emscripten_force_exit( exitCode );
++#else
+ 	exit( exitCode );
++#endif
+ }
+ 
+ /*
+@@ -777,6 +784,29 @@ void Sys_SigHandler( int signal )
  		Sys_Exit( 2 );
  }
  
@@ -332,15 +432,41 @@ index e3b63cb..abea0f3 100644
  /*
  =================
  main
-@@ -887,7 +910,10 @@ int main( int argc, char **argv )
+@@ -887,7 +917,11 @@ int main( int argc, char **argv )
  	signal( SIGTERM, Sys_SigHandler );
  	signal( SIGINT, Sys_SigHandler );
  
 -#ifdef __EMSCRIPTEN__
 +#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
 +	// requestAnimationFrame stops with the page; use timers in the server worker.
-+	emscripten_set_main_loop( Com_Frame, 100, 1 );
++	// A 4 ms tick, so that server frames run at most about that late.
++	emscripten_set_main_loop( Com_Frame, 250, 1 );
 +#elif defined(__EMSCRIPTEN__)
  	emscripten_set_main_loop( Com_Frame, 0, 1 );
  #else
  	while( 1 )
+diff --git i/code/sys/sys_unix.c w/code/sys/sys_unix.c
+index 2ed5f1b..fe5999e 100644
+--- i/code/sys/sys_unix.c
++++ w/code/sys/sys_unix.c
+@@ -41,6 +41,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include <sys/wait.h>
+ #include <time.h>
+ #include <sys/resource.h>
++#ifdef __EMSCRIPTEN__
++#include <emscripten/emscripten.h>
++#endif
+ 
+ qboolean stdinIsATTY;
+ 
+@@ -529,6 +532,10 @@ unsigned long sys_timeBase = 0;
+ int curtime;
+ int Sys_Milliseconds (void)
+ {
++#ifdef __EMSCRIPTEN__
++	// The wall clock can be stepped while a game runs; this one is monotonic.
++	return (int) emscripten_get_now( );
++#endif
+ 	struct timeval tp;
+ 
+ 	gettimeofday(&tp, NULL);

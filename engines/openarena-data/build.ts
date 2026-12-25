@@ -4,8 +4,17 @@ import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
-import { FALLBACK_BOTS, INPUTS, MAPS, MODELS, PAKS } from './config';
-import { NOTICE, SOURCE } from './docs';
+import {
+  ADDED_MAPS,
+  BASE_MAPS,
+  FALLBACK_BOTS,
+  INPUTS,
+  MAP_NOTICES,
+  MAPS,
+  MODELS,
+  PAKS,
+} from './config';
+import { ADDED_NOTICE, ARENA_HEADER, NOTICE, SOURCE } from './docs';
 import { type Files, Resolver } from './resolve';
 import { contents, type Entry, must, readZip, stored, writeZip } from './zip';
 
@@ -47,7 +56,7 @@ const writeBlocks = (blocks: Map<string, string>[]) =>
     .join('');
 
 /** Arenas and bots restricted to what is shipped, so menus offer nothing that is missing. */
-function listings(files: Files): Entry[] {
+function listings(files: Files) {
   const read = (path: string) => latin1.decode(contents(must(files.get(path), path)));
   const bots = infoBlocks(read('scripts/bots.txt')).filter(bot =>
     (MODELS as readonly string[]).includes(
@@ -57,18 +66,27 @@ function listings(files: Files): Entry[] {
   const names = new Set(bots.map(bot => must(bot.get('name'), 'bot name').toLowerCase()));
   const arenaFiles = ['scripts/arenas.txt', ...[...files.keys()].filter(p => p.endsWith('.arena'))];
   const all = arenaFiles.flatMap(path => infoBlocks(read(path)));
-  const arenas = MAPS.map(map => {
-    const arena = new Map(all.find(block => block.get('map')?.toLowerCase() === map));
-    if (!arena.has('map')) throw new Error(`No arena entry for ${map}`);
-    const listed = (arena.get('bots') ?? '').split(/\s+/).filter(b => names.has(b.toLowerCase()));
-    arena.set('bots', (listed.length > 0 ? listed : FALLBACK_BOTS).join(' '));
-    arena.delete('special');
-    return arena;
-  });
-  return [
-    stored('scripts/arenas.txt', writeBlocks(arenas)),
-    stored('scripts/bots.txt', writeBlocks(bots)),
-  ];
+  const arena = (map: string) => {
+    const found = new Map(all.find(block => block.get('map')?.toLowerCase() === map));
+    if (!found.has('map')) throw new Error(`No arena entry for ${map}`);
+    const listed = (found.get('bots') ?? '').split(/\s+/).filter(b => names.has(b.toLowerCase()));
+    found.set('bots', (listed.length > 0 ? listed : FALLBACK_BOTS).join(' '));
+    found.delete('special');
+    return found;
+  };
+  return {
+    base: [
+      stored('scripts/arenas.txt', writeBlocks(BASE_MAPS.map(arena))),
+      stored('scripts/bots.txt', writeBlocks(bots)),
+    ],
+    // The game also reads every scripts/*.arena, so an added map lists itself.
+    added: new Map<string, Entry>(
+      ADDED_MAPS.map(map => [
+        map,
+        stored(`scripts/${map}.arena`, ARENA_HEADER + writeBlocks([arena(map)])),
+      ]),
+    ),
+  };
 }
 
 async function mapSources(tarball: string): Promise<Uint8Array> {
@@ -88,6 +106,7 @@ async function mapSources(tarball: string): Promise<Uint8Array> {
       .sort();
     for (const map of MAPS)
       if (!members.includes(`${root}/${map}.map`)) throw new Error(`No map source for ${map}`);
+    members.push(...MAP_NOTICES.map(name => `${root}/${name}`));
     tar('-xjf', tarball, '-C', work, ...members);
     const entries = await Promise.all(
       members.map(async name => ({
@@ -142,11 +161,13 @@ async function main() {
   const core = resolver.core();
   const maps = new Map(MAPS.map(map => [map, resolver.map(map)]));
   const uses = new Map<string, number>();
-  for (const set of maps.values()) for (const p of set) uses.set(p, (uses.get(p) ?? 0) + 1);
+  for (const map of BASE_MAPS)
+    for (const p of must(maps.get(map))) uses.set(p, (uses.get(p) ?? 0) + 1);
   for (const [path, count] of uses) if (count > 1) core.add(path);
   core.delete('scripts/arenas.txt');
   core.delete('scripts/bots.txt');
 
+  const arenas = listings(files);
   const licence = member('COPYING');
   const credits = member('CREDITS');
   const text = (name: string, data: Uint8Array) => stored(name, latin1.decode(data));
@@ -155,7 +176,7 @@ async function main() {
       file: 'oa-base.pk3',
       entries: [
         ...ordered(core),
-        ...listings(files),
+        ...arenas.base,
         stored('NOTICE.txt', NOTICE),
         text('COPYING', licence),
         text('CREDITS', credits),
@@ -164,7 +185,10 @@ async function main() {
     ...MAPS.map(map => ({
       file: `map-${map}.pk3`,
       map,
-      entries: ordered([...must(maps.get(map))].filter(path => !core.has(path))),
+      entries: [
+        ...ordered([...must(maps.get(map))].filter(path => !core.has(path))),
+        ...[arenas.added.get(map)].flatMap(entry => entry ?? []),
+      ],
     })),
   ];
 
@@ -199,7 +223,7 @@ async function main() {
   await Bun.write(join(out, 'source/openarena-data-build.zip'), writeZip(scriptEntries));
   await Bun.write(join(out, 'COPYING.txt'), licence);
   await Bun.write(join(out, 'CREDITS.txt'), credits);
-  await Bun.write(join(out, 'NOTICE.txt'), NOTICE);
+  await Bun.write(join(out, 'NOTICE.txt'), NOTICE + ADDED_NOTICE);
   await Bun.write(join(out, 'SOURCE.txt'), SOURCE);
   await Bun.write(join(out, 'manifest.json'), `${JSON.stringify({ files: manifest }, null, 2)}\n`);
 

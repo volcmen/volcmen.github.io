@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
-import { createQuake3, type Quake3Error, type Quake3Event, videoSize } from './engine';
+import {
+  createQuake3,
+  dataPackFiles,
+  type Quake3Error,
+  type Quake3Event,
+  videoSize,
+} from './engine';
 import type { SignalledTransport, TransportEvents, TransportFactory } from './transport';
 
 const SDP = 'v=0\r\nm=application 9 UDP/DTLS/SCTP webrtc-datachannel\r\n';
@@ -75,7 +81,7 @@ beforeEach(() => {
   frames = new Set();
 });
 
-function stubTransport() {
+function stubTransport(info = '') {
   const state = { closed: 0, events: undefined as TransportEvents | undefined };
   const factory: TransportFactory = events => {
     state.events = events;
@@ -85,7 +91,7 @@ function stubTransport() {
       acceptAnswer: async () => events.connected('host'),
       send(peerId, data) {
         const [, challenge] = new TextDecoder().decode(data.subarray(4)).split(' ');
-        const reply = `\xff\xff\xff\xffstatusResponse\n\\mapname\\oa_dm1\\challenge\\${challenge}\n`;
+        const reply = `\xff\xff\xff\xffstatusResponse\n\\mapname\\oa_dm1${info}\\challenge\\${challenge}\n`;
         const bytes = Uint8Array.from(reply, char => char.charCodeAt(0));
         queueMicrotask(() => events.message(peerId, bytes));
       },
@@ -189,6 +195,26 @@ describe('Quake III engine teardown', () => {
     expect(frames.size).toBe(0);
   });
 
+  test.each([
+    ['\\gamename\\baseq3\\web_data\\demoq3', 'Quake III demo'],
+    ['\\gamename\\baseq3', 'Quake III Arena'],
+  ])('a joiner with other data is told what the host has: %s', async (info, name) => {
+    const transport = stubTransport(info);
+    const engine = createQuake3({ container, basePath: '', transport: transport.factory });
+    const joined = engine.join({
+      room: 'ABCDE-FGH23',
+      files: never,
+      signalling: {
+        host: never,
+        join: async () => {
+          queueMicrotask(() => transport.state.events?.connected('host'));
+          return SDP;
+        },
+      },
+    });
+    await expect(joined).rejects.toThrow(`The host is playing with ${name} data`);
+  });
+
   test('a host that drops while the joiner loads ends the join at once', async () => {
     const { engine, events, transport } = setup();
     const joined = codeOf(
@@ -211,6 +237,48 @@ describe('Quake III game data and video size', () => {
     const { engine } = setup();
     const bad = [{ name: 'map.pk3', source: pk3('maps/oa_dm1.bsp'), sha256: '00'.repeat(32) }];
     expect(await codeOf(engine.singlePlayer({ files: bad, map: 'oa_dm1' }))).toBe('data');
+    expect(frames.size).toBe(0);
+  });
+
+  test('a failed download names the file and is not an engine fault', async () => {
+    const real = globalThis.fetch;
+    const failed = () => Promise.reject(new TypeError('Failed to fetch'));
+    const cutShort = async () =>
+      new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.error(new TypeError('network error'));
+          },
+        }),
+      );
+    const missing = async () => new Response('', { status: 404 });
+    const start = () => {
+      const files = [{ name: 'oa-base.pk3', source: 'https://example.test/oa-base.pk3' }];
+      return setup()
+        .engine.singlePlayer({ files, map: 'oa_dm1' })
+        .then(
+          () => 'resolved',
+          (error: Quake3Error) => `${error.code}: ${error.message}`,
+        );
+    };
+    const use = (stub: () => Promise<Response>) => {
+      globalThis.fetch = Object.assign(stub, { preconnect: real.preconnect });
+    };
+    try {
+      use(failed);
+      expect(await start()).toBe(
+        'download: Could not download oa-base.pk3: the site did not answer (Failed to fetch)',
+      );
+      expect(await codeOf(dataPackFiles())).toBe('download');
+      use(cutShort);
+      expect(await start()).toBe(
+        'download: Could not download oa-base.pk3: the download stopped, or the disk is full (network error)',
+      );
+      use(missing);
+      expect(await start()).toBe('download: Could not download oa-base.pk3: HTTP 404');
+    } finally {
+      globalThis.fetch = real;
+    }
     expect(frames.size).toBe(0);
   });
 

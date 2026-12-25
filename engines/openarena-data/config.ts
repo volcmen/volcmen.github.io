@@ -1,6 +1,27 @@
 /** What goes into the pack. Edit these lists, rebuild, then run the checks in README.md. */
 
-export const MAPS = ['oa_dm1', 'aggressor', 'oa_dm7', 'oa_shine', 'ps37ctf2'] as const;
+/**
+ * The first maps. Assets they share, and their arena entries, are in oa-base.pk3,
+ * so changing this list changes that file and players download it again.
+ */
+export const BASE_MAPS = ['oa_dm1', 'aggressor', 'oa_dm7', 'oa_shine', 'ps37ctf2'] as const;
+
+/** Later maps. Each pk3 is complete by itself, so adding one leaves the others alone. */
+export const ADDED_MAPS = [
+  'czest1tourney',
+  'dm6ish',
+  'slimefac',
+  'oa_rpg3dm2',
+  'oa_shouse',
+  'ps9ctf',
+  'oasago1',
+  'czest3ctf',
+] as const;
+
+export const MAPS = [...BASE_MAPS, ...ADDED_MAPS];
+
+/** Licence notices that upstream keeps next to a map's source. */
+export const MAP_NOTICES = ['rpg3dm2source.txt'];
 
 export const MODELS = ['sarge', 'grism', 'major', 'tony', 'liz', 'penguin'] as const;
 

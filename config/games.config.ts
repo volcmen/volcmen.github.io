@@ -25,6 +25,26 @@ interface GameConfig {
 
 const GAMES_CONFIG: GameConfig[] = [
   {
+    id: 'quake3',
+    title: 'QUAKE III',
+    description: 'Arena shooter with bots and online matches',
+    content:
+      'The ioquake3 engine compiled to WebAssembly with the free OpenArena data, or with the files of your own Quake III Arena 1.32 copy. Fight bots, or host a match and send friends the link: the host tab is the server.',
+    href: '/games/quake3',
+    icon: Target,
+    badges: [
+      {
+        variant: 'outline',
+        text: 'P2P',
+        icon: Zap,
+        className: 'bg-secondary/10 border-secondary/40 text-secondary font-bold',
+      },
+    ],
+    tags: ['Multiplayer', 'Keyboard + Mouse', 'Fullscreen'],
+    status: 'active',
+    buttonText: 'ENTER THE ARENA',
+  },
+  {
     id: 'doom',
     title: 'DOOM',
     description: 'The legendary 1993 first-person shooter',
@@ -43,26 +63,6 @@ const GAMES_CONFIG: GameConfig[] = [
     tags: ['Keyboard', 'Fullscreen'],
     status: 'active',
     buttonText: 'C:\\> DOOM.EXE_',
-  },
-  {
-    id: 'quake3',
-    title: 'QUAKE III',
-    description: 'Arena shooter with bots and online matches',
-    content:
-      'The ioquake3 engine compiled to WebAssembly with the free OpenArena data, or with your own Quake III Arena pak0.pk3 plus the included 1.32 point release. Fight bots, or host a match and send friends the link: the host tab is the server.',
-    href: '/games/quake3',
-    icon: Target,
-    badges: [
-      {
-        variant: 'outline',
-        text: 'P2P',
-        icon: Zap,
-        className: 'bg-secondary/10 border-secondary/40 text-secondary font-bold',
-      },
-    ],
-    tags: ['Multiplayer', 'Keyboard + Mouse', 'Fullscreen'],
-    status: 'active',
-    buttonText: 'ENTER THE ARENA',
   },
   {
     id: 'proz-zero-game',

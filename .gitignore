@@ -21,6 +21,10 @@
 # production
 /build
 
+# The owner's own Quake III files for local play. Commercial: never publish them.
+public/quake3/baseq3/
+public/quake3/missionpack/
+
 # misc
 .DS_Store
 *.pem

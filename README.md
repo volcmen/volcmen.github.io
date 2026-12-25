@@ -89,8 +89,36 @@ The engine builds need a running Docker daemon and network access. Corresponding
 source for the GPL parts is described in
 [`engines/sources/`](engines/sources/README.md).
 
+### Quake III
+
+Single player and browser-to-browser multiplayer, with three choices of game
+data:
+
+- OpenArena, the default: a free subset with 13 maps in `public/quake3/data/`.
+- id Software's Quake III Arena demo, 4 maps. After a click the browser fetches
+  it from archive.org, or the player picks a copy.
+- Quake III Arena: players pick their own `pak0.pk3` to `pak8.pk3`, which stay
+  on their device.
+
+The site hosts none of id Software's files. The demo's own game code cannot run
+in this engine, so the site adds `public/quake3/demo/zz-ioq3-qvm.pk3`, our GPL
+build of the game code from ioquake3. The engine's source is published in
+`public/quake3/source/`; a test fails if it or the built files do not match
+`engines/ioquake3/`.
+
+For local play you can put your own files in `public/quake3/baseq3/` (ignored by
+Git), then open the site at `http://127.0.0.1:3000`, not `localhost`. `bun dev`
+listens on the network, so use `bun dev -H 127.0.0.1` while they are there.
+`bun run build` copies them into `out/`; deployment builds from Git, so they are
+not published. To preview with files kept somewhere else, set the folder:
+
+```sh
+env QUAKE3_BASEQ3=/path/to/baseq3 bun run start
+```
+
 GitHub rejects files over 100 MB and Pages sites are limited to 1 GB; a test
-fails if anything in `public/` is over 95 MB. GitHub Pages cannot send COOP or
+fails if a file Git tracks in `public/` is over 95 MB, or is one of id
+Software's Quake III files. GitHub Pages cannot send COOP or
 COEP headers, so the engines must not need `SharedArrayBuffer` or threads.
 
 GitHub Actions uses stable Bun 1.5.0 and the same locked tooling packages. It

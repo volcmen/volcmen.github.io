@@ -26,11 +26,15 @@ SHA-1 `37ab41990b37459822ce8c2fe590607616e1f6d1` listed on the
 | File             | Contents                                                    |
 | ---------------- | ----------------------------------------------------------- |
 | `oa-base.pk3`    | game code, menu, HUD, weapons, items, sounds, players, bots |
-| `map-<name>.pk3` | one map: BSP, AAS, its own textures, sounds, music          |
+| `map-<name>.pk3` | one map: BSP, AAS, textures, sounds, music, arena entry     |
 | `manifest.json`  | file, bytes, SHA-256, and `required: true` or `map`         |
 | `source/`        | GPL corresponding source (see `SOURCE.txt`)                 |
 
-`config.ts` holds the map and player model lists. `resolve.ts` follows the
+`config.ts` holds the map and player model lists. A map added to `ADDED_MAPS`
+leaves every other pk3 byte for byte the same, so returning players keep their
+cache; assets it shares with another map are then stored twice. `wrackdm17` is
+left out on purpose: it was ported from a third-party Nexuiz map whose author is
+not named, and it reproduces the layout of an id map. `resolve.ts` follows the
 references from them: BSP shader and entity lumps, shader scripts, MD3 surfaces,
 skins and the string literals of the three QVMs.
 
@@ -70,11 +74,12 @@ missing file. When changing `MAPS` or `MODELS`, change the bot lists in
 
 - The "Start server" menu preselects some characters in team game types that are
   not shipped; the game reports them as undefined bots.
-- Only the five maps in `scripts/arenas.txt` are offered.
+- Only the maps in `config.ts` are offered.
 
-## Before publishing
+## Source of the assets
 
 `SOURCE.txt` points to Debian's archives for the upstream working files of the
-assets. GPLv2 section 3 is most safely met by offering them from the same place
-as the game, for example as assets of a GitHub release of this repository
-(about 1.1 GB, each file under 500 MB).
+assets. A link to someone else's server is probably not enough for GPLv2
+section 3: offer the archives next to the game, as described in
+[`engines/sources/`](../sources/README.md) (about 1.1 GB, each file under
+500 MB).

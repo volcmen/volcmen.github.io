@@ -2,17 +2,25 @@
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
 
+import { demoFiles } from './demo';
 import type { Quake3Engine, Quake3Event, Quake3Phase } from './engine';
 import { describeError } from './messages';
-import { RETAIL_NAMES, SITE_PAK_SHA256, SITE_PAKS } from './retail-paks';
+import { PAK_SHA256, RETAIL_NAMES } from './retail-paks';
 
 export type Kind = 'single' | 'host' | 'join' | 'lan-host' | 'lan-join';
+
+// A room code and an invitation code are two ways into the same roles.
+export const isHost = (kind?: Kind) => kind === 'host' || kind === 'lan-host';
+export const isGuest = (kind?: Kind) => kind === 'join' || kind === 'lan-join';
 
 export interface StartRequest {
   kind: Kind;
   playerName: string;
-  /** Local preview, browser files, or null for OpenArena. */
-  retail: 'local' | File[] | null;
+  /** The game data to play with. 'local' is the owner's preview server. */
+  data:
+    | { game: 'baseoa' }
+    | { game: 'demoq3'; pak: Blob }
+    | { game: 'baseq3'; files: File[] | 'local' };
   map: string;
   gameType: number;
   bots: number;
@@ -120,32 +128,29 @@ export function useQuake3Session(stageRef: RefObject<HTMLDivElement | null>) {
       const { createQuake3, dataPackFiles } = await import('./engine');
       const container = stageRef.current;
       if (!current() || !container) return;
-      const { kind, map, retail, target } = request;
+      const { kind, map, data, target } = request;
       const engine = createQuake3({
         container,
         onEvent,
         playerName: request.playerName,
-        baseGame: retail ? 'baseq3' : 'baseoa',
+        baseGame: data.game,
       });
       engineRef.current = engine;
       const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? '';
-      const sitePaks = SITE_PAKS.map(name => ({
+      const pak = (name: string, source: string | Blob) => ({
         name,
-        source: `${basePath}/quake3/baseq3/${name}`,
-        sha256: SITE_PAK_SHA256[name],
-      }));
+        source,
+        sha256: PAK_SHA256[name],
+      });
+      const retail = (source: File[] | 'local') =>
+        source === 'local'
+          ? RETAIL_NAMES.map(name => pak(name, `${basePath}/quake3/baseq3/${name}`))
+          : source.map(file => pak(file.name.toLowerCase(), file));
       const files =
-        retail === 'local'
-          ? RETAIL_NAMES.map(name => ({
-              name,
-              source: `${basePath}/quake3/baseq3/${name}`,
-              ...(SITE_PAK_SHA256[name] ? { sha256: SITE_PAK_SHA256[name] } : {}),
-            }))
-          : retail
-            ? [
-                ...retail.map(file => ({ name: file.name.toLowerCase(), source: file })),
-                ...sitePaks,
-              ]
+        data.game === 'baseq3'
+          ? retail(data.files)
+          : data.game === 'demoq3'
+            ? demoFiles(data.pak, basePath)
             : (wanted: string) => dataPackFiles({ maps: [wanted] });
       const match = {
         files,

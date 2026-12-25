@@ -15,7 +15,9 @@ export function LanHost({ session }: { session: Session }) {
     setNote('Creating an invitation...');
     try {
       setInvite(await session.createInvite());
-      setNote('Send the invitation to one player, then paste their reply.');
+      setNote(
+        'Send the invitation to one player, then paste their reply. A new invitation replaces one not yet answered.',
+      );
     } catch (error) {
       setNote(`Could not create an invitation: ${(error as Error).message}. Try again.`);
     }

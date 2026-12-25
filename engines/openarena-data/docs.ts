@@ -25,6 +25,26 @@ No image, sound, model, map or game code file has been altered.
 No data from Quake III Arena is included. "Quake" is a trademark of its owner.
 `;
 
+/** Appended to NOTICE.txt only, so that the copy inside oa-base.pk3 stays as it was. */
+export const ADDED_NOTICE = `
+Maps added on 2026-12-25, one pk3 each with its own scripts/<map>.arena, whose
+bot list is limited to the characters included here:
+
+  czest1tourney  The Space Spire            Adam "Czestmyr" Vojtech
+  dm6ish         Darkest Hour               Wouter "Aardappel" van Oortmerssen,
+                                            Maik "SavageX" Merten, leileilol
+  slimefac       Slime Facility             cosmo
+  oa_rpg3dm2     Trial By Error             Robert P. Gove Jr "R.P.G."
+  oa_shouse      Strange House              Jonathan "Amphetamine" Garrod
+  ps9ctf         Obey 9                     PsiScythe
+  oasago1        Sago's Inner Castle        Poul "sago007" Sander
+  czest3ctf      Holy Wars                  Adam "Czestmyr" Vojtech
+`;
+
+export const ARENA_HEADER = `// Rewritten on 2026-12-25 from OpenArena 0.8.8: bot list limited to the
+// characters in this pack. GPLv2, see NOTICE.txt.
+`;
+
 export const SOURCE = `Corresponding source
 ====================
 

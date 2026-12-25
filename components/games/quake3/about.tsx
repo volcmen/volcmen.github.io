@@ -1,3 +1,5 @@
+import { DEMO_ITEM_URL } from './demo';
+
 const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH || '';
 const REPO = 'https://github.com/volcmen/volcmen.github.io/tree/main';
 
@@ -46,10 +48,14 @@ export function Quake3About() {
           </li>
           <li>Single player contacts none of these services.</li>
           <li>
+            The Quake III Arena demo is downloaded from archive.org only when you press its button.
+            archive.org then sees your IP address.
+          </li>
+          <li>
             The first OpenArena download is about 52 MB. With your own Quake III Arena copy,
-            pak0.pk3 is read from this device and the free 1.32 point release files (about 26 MB)
-            are downloaded from this site. Hosting works best on a computer with plenty of free
-            memory.
+            pak0.pk3 to pak8.pk3 (about 506 MB) are read from this device and nothing is downloaded
+            or uploaded. They are held in memory while you play, so this needs a computer with
+            plenty of free memory.
           </li>
         </ul>
       </section>
@@ -63,17 +69,38 @@ export function Quake3About() {
         <a className="underline" href="https://openarena.ws/">
           OpenArena
         </a>{' '}
-        data and the Quake III Arena 1.32 point release files (pak1.pk3 to pak8.pk3); pak0.pk3 is
-        not included. This page is not affiliated with or endorsed by id Software. Engine:{' '}
+        data. Quake III Arena and its demo are id Software&apos;s and are not hosted here: you bring
+        your own files, or fetch the demo from the{' '}
+        <a className="underline" href={DEMO_ITEM_URL} rel="noreferrer">
+          Internet Archive
+        </a>
+        . Quake III Arena is a trademark of id Software. This page is not affiliated with or
+        endorsed by id Software or the Internet Archive. The game code used with the demo is built
+        from ioquake3 with{' '}
+        <a className="underline" href={`${REPO}/engines/ioquake3/qvm-demo.patch`}>
+          a small patch
+        </a>
+        . Engine:{' '}
         <a className="underline" href={`${BASE_PATH}/quake3/COPYING.txt`}>
           GPL-2.0-or-later
         </a>
         ,{' '}
         <a className="underline" href={`${REPO}/engines/ioquake3`}>
-          source and build scripts
+          build scripts and patch
+        </a>
+        ,{' '}
+        <a className="underline" href={`${BASE_PATH}/quake3/source/ioquake3-2d3151f6.tar.xz`}>
+          engine source
+        </a>
+        ,{' '}
+        <a className="underline" href={`${BASE_PATH}/quake3/source/ioquake3-web-build.tar.xz`}>
+          web build source
+        </a>
+        ,{' '}
+        <a className="underline" href={`${BASE_PATH}/quake3/THIRD-PARTY.txt`}>
+          third-party notices
         </a>
         . OpenArena data:{' '}
-        ,{' '}
         <a className="underline" href={`${BASE_PATH}/quake3/data/NOTICE.txt`}>
           NOTICE
         </a>

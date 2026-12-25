@@ -6,6 +6,8 @@
 //
 // The engine sources, patch and build script are in engines/ioquake3/.
 
+import { netCvars } from './netcode';
+import { configPath, openSettings, SETTINGS_HOME } from './settings';
 import {
   createRoomCode,
   decodeManual,
@@ -95,7 +97,7 @@ export type Quake3Phase =
   | 'playing';
 
 export type Quake3ErrorCode =
-  'invalid-room-code' | 'room-not-found' | 'data' | 'connect' | 'engine' | 'aborted';
+  'invalid-room-code' | 'room-not-found' | 'data' | 'download' | 'connect' | 'engine' | 'aborted';
 
 export class Quake3Error extends Error {
   constructor(
@@ -171,6 +173,12 @@ const QUERY_IP = ip(127, 0, 0, 2); // status queries from the host page
 const REMOTE_HOST_IP = ip(198, 18, 0, 1); // the host, seen by a remote player
 const PEER_NET = ip(198, 18, 1, 0); // remote players, seen by the worker
 const PORT = 27960;
+/** The data sets the page offers, by game directory. */
+const GAME_NAMES: Record<string, string> = {
+  baseoa: 'OpenArena',
+  demoq3: 'Quake III demo',
+  baseq3: 'Quake III Arena',
+};
 
 const HOST_PEER = 'host';
 const CA_DISCONNECTED = 1;
@@ -182,6 +190,7 @@ const RESIZE_SETTLE_MS = 750;
 const MAX_PIXEL_RATIO = 1.5;
 const MAX_VIDEO_SIDE = 1920;
 const HIDDEN_TICK_MS = 50;
+const SAVE_SETTINGS_MS = 2000;
 
 interface ClientHandle {
   push: (ip: number, port: number, data: Uint8Array<ArrayBuffer>) => void;
@@ -190,16 +199,22 @@ interface ClientHandle {
   state: () => number;
   tick: () => void;
   focus: () => void;
+  /** The engine's q3config.cfg, or null before it has written one. */
+  config: () => string | null;
 }
 
 interface ClientBoot {
   args: string[];
   baseGame: string;
   files: LoadedFile[];
+  /** Written to configPath before the engine starts, unless empty. */
+  config: string;
+  configPath: string;
   onPacket: (ip: number, port: number, data: Uint8Array<ArrayBuffer>) => void;
   onPrint: (line: string) => void;
   onAbort: (reason: string) => void;
-  onExit: (code: number) => void;
+  /** `reason` is the engine's error message when `code` is not zero. */
+  onExit: (code: number, reason: string) => void;
 }
 
 type ClientWindow = Window & { q3boot?: (boot: ClientBoot) => Promise<ClientHandle> };
@@ -214,7 +229,7 @@ type WorkerMessage =
   | { type: 'print'; line: string }
   | { type: 'ready' }
   | { type: 'abort'; reason: string }
-  | { type: 'exit'; code: number };
+  | { type: 'exit'; code: number; reason: string };
 
 interface Session {
   kind: 'single' | 'host' | 'join';
@@ -222,6 +237,7 @@ interface Session {
   cleanups: (() => void)[];
   client?: ClientHandle;
   playing?: boolean;
+  saveSettings?: () => void;
   iframe?: HTMLIFrameElement;
   worker?: Worker;
   transport?: SignalledTransport;
@@ -233,7 +249,34 @@ interface Session {
   peerIps: Map<string, number>;
   ipPeers: Map<number, string>;
   nextPeer: number;
+  /** One answer per offer, because a joiner repeats an offer whose answer it missed. */
+  answers: Map<string, { peerId: string; answer: Promise<string> }>;
+  /** The invitation nobody has replied to, and the one being made. */
+  invite?: string;
+  inviting?: Promise<string>;
 }
+
+/**
+ * Runs one step of a download. Browsers only say "Failed to fetch", so name the
+ * file and the likely cause.
+ */
+async function download<T>(
+  name: string,
+  step: () => Promise<T>,
+  cause: string,
+  signal?: AbortSignal,
+): Promise<T> {
+  try {
+    return await step();
+  } catch (error) {
+    signal?.throwIfAborted();
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Quake3Error('download', `Could not download ${name}: ${cause} (${reason})`);
+  }
+}
+
+const NO_ANSWER = 'the site did not answer';
+const CUT_SHORT = 'the download stopped, or the disk is full';
 
 /**
  * The files of a data pack described by manifest.json: everything marked
@@ -244,9 +287,10 @@ export async function dataPackFiles(
   options: { baseUrl?: string; maps?: string[] } = {},
 ): Promise<Quake3DataFile[]> {
   const baseUrl = options.baseUrl ?? `${process.env.NEXT_PUBLIC_BASE_PATH ?? ''}/quake3/data`;
-  const response = await fetch(`${baseUrl}/manifest.json`);
+  const name = 'manifest.json';
+  const response = await download(name, () => fetch(`${baseUrl}/${name}`), NO_ANSWER);
   if (!response.ok) {
-    throw new Quake3Error('data', `Could not read the data manifest: HTTP ${response.status}`);
+    throw new Quake3Error('download', `Could not download ${name}: HTTP ${response.status}`);
   }
   const manifest = (await response.json()) as {
     files: { file: string; sha256?: string; required?: boolean; map?: string }[];
@@ -264,14 +308,19 @@ export function videoSize(width: number, height: number, pixelRatio: number) {
   return { width: Math.round(w * scale), height: Math.round(h * scale) };
 }
 
-async function checkHash(name: string, blob: Blob, expected: string): Promise<void> {
+async function checkHash(
+  name: string,
+  blob: Blob,
+  expected: string,
+  advice = 'Reload the page.',
+): Promise<void> {
   if (!crypto.subtle) {
     throw new Quake3Error('data', 'Checking the game data needs an HTTPS page');
   }
   const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
   const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0'));
   if (actual.join('') !== expected.toLowerCase()) {
-    throw new Quake3Error('data', `${name} is damaged or out of date. Reload the page.`);
+    throw new Quake3Error('data', `${name} is damaged or out of date. ${advice}`);
   }
 }
 
@@ -360,6 +409,8 @@ function checkName(value: string, what: string): string {
 const cleanPlayerName = (name: string) =>
   name.replace(/[^\x20-\x7e]|[;"\\%+]/g, '').slice(0, 31) || 'Player';
 
+const dotted = (address: number) => [24, 16, 8, 0].map(bit => (address >>> bit) & 255).join('.');
+
 const integer = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, Math.trunc(value) || min));
 
@@ -423,6 +474,7 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
       peerIps: new Map(),
       ipPeers: new Map(),
       nextPeer: 1,
+      answers: new Map(),
     };
     return session;
   }
@@ -476,13 +528,21 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
         throw new Quake3Error('data', `Invalid data file name: ${name}`);
       }
       if (typeof source !== 'string') {
-        if (sha256) await checkHash(name, source, sha256);
+        if (sha256) {
+          const advice =
+            baseGame === 'demoq3'
+              ? 'Get the demo again.'
+              : 'Copy it again from a Quake III Arena install patched to 1.32.';
+          await checkHash(name, source, sha256, advice);
+        }
         loaded.push({ name, blob: source });
         continue;
       }
-      const response = await fetch(source, { signal: s.abort.signal });
-      if (!response.ok || !response.body) {
-        throw new Quake3Error('data', `Could not download ${name}: HTTP ${response.status}`);
+      const { signal } = s.abort;
+      const response = await download(name, () => fetch(source, { signal }), NO_ANSWER, signal);
+      const { body } = response;
+      if (!response.ok || !body) {
+        throw new Quake3Error('download', `Could not download ${name}: HTTP ${response.status}`);
       }
       const totalBytes = Number(response.headers.get('content-length')) || null;
       let loadedBytes = 0;
@@ -493,7 +553,12 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
           controller.enqueue(chunk);
         },
       });
-      const blob = await new Response(response.body.pipeThrough(counter)).blob();
+      const blob = await download(
+        name,
+        () => new Response(body.pipeThrough(counter)).blob(),
+        CUT_SHORT,
+        signal,
+      );
       if (sha256) await checkHash(name, blob, sha256);
       loaded.push({ name, blob });
     }
@@ -527,7 +592,7 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     s.abort.signal.throwIfAborted();
     const iframe = document.createElement('iframe');
     iframe.title = 'Quake III';
-    iframe.allow = 'autoplay; fullscreen; pointer-lock';
+    iframe.allow = 'autoplay; fullscreen';
     iframe.style.cssText = 'display:block;width:100%;height:100%;border:0';
     s.iframe = iframe;
     await new Promise<void>((resolve, reject) => {
@@ -541,7 +606,10 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     const frame = iframe.contentWindow as ClientWindow | null;
     if (!frame?.q3boot) throw new Quake3Error('engine', 'The engine page is missing');
 
+    const settings = openSettings(baseGame);
+    const role = s.kind === 'join' ? 'guest' : s.kind === 'host' ? 'hostClient' : null;
     const args = [
+      ['fs_homepath', SETTINGS_HOME],
       ['com_basegame', baseGame],
       ['com_introplayed', '1'],
       ...videoCvars(),
@@ -552,7 +620,9 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
       ['cl_allowDownload', '0'],
       ['name', playerName],
       ...commonCvars,
-      ...(baseGame === 'baseoa'
+      ...(role ? netCvars(role, baseGame) : []),
+      // The default model is not in these data sets.
+      ...(baseGame === 'baseoa' || baseGame === 'demoq3'
         ? [
             ['team_model', 'sarge'],
             ['team_headmodel', 'sarge'],
@@ -566,6 +636,8 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
       args,
       baseGame,
       files,
+      config: settings.restored,
+      configPath: configPath(baseGame),
       onPacket,
       onPrint: line => {
         if (line.trim()) lastLines.push(line);
@@ -573,11 +645,16 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
         emit({ type: 'log', source: 'client', line });
       },
       onAbort: reason => void fail(s, new Quake3Error('engine', reason)),
-      onExit: code => {
-        // Zero: the player chose Quit in the game menu.
-        if (code === 0) setTimeout(() => end(s, 'The game was closed'));
-        else void fail(s, new Quake3Error('engine', `The game stopped: ${lastLines.join(' ')}`));
-      },
+      onExit: (code, reason) =>
+        // Later, so that the engine has left its own call stack.
+        setTimeout(() => {
+          // Zero: quit from the console or the game menu.
+          if (code === 0) end(s, 'The game was closed');
+          else {
+            const message = `The game stopped: ${reason || lastLines.join(' ')}`;
+            void fail(s, new Quake3Error('engine', message));
+          }
+        }),
     });
     const client = await Promise.race([
       booting,
@@ -587,6 +664,9 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     ]);
     s.abort.signal.throwIfAborted();
     s.client = client;
+    s.saveSettings = () => settings.save(client.config());
+    const autosave = setInterval(() => s.saveSettings?.(), SAVE_SETTINGS_MS);
+    s.cleanups.push(() => clearInterval(autosave));
     // The engine cannot rebuild its textures. The match itself runs on, so
     // report this instead of ending the session for everyone.
     frame.document.querySelector('canvas')?.addEventListener('webglcontextlost', event => {
@@ -646,6 +726,8 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     if (!client) throw new Quake3Error('engine', 'No client');
     phase('connecting');
     const deadline = Date.now() + CONNECT_TIMEOUT_MS;
+    // In single player nobody else is involved, so do not blame a connection.
+    const code = s.kind === 'single' ? 'engine' : 'connect';
     let connected = false;
     for (;;) {
       await sleep(200, s.abort.signal);
@@ -654,26 +736,34 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
       if (state === CA_ACTIVE) break;
       const message = client.cvar('com_errorMessage');
       if (message || (connected && state <= CA_DISCONNECTED)) {
-        throw new Quake3Error('connect', message || 'The server closed the connection');
+        throw new Quake3Error(code, message || 'The server closed the connection');
       }
       if (Date.now() > deadline) {
-        throw new Quake3Error('connect', 'Timed out while connecting to the game');
+        throw new Quake3Error(code, 'Timed out while connecting to the game');
       }
     }
     s.playing = true;
     followSize(s, client);
     phase('playing');
     s.abort.signal.throwIfAborted();
-    if (s.kind === 'single') return;
+    // Single player keeps the game's main menu, except with the player's own
+    // Quake III: that menu asks for the CD key, so leaving ends the game.
+    if (s.kind === 'single' && baseGame !== 'baseq3') return;
+    const gone = s.kind === 'single' ? 'You left the match' : 'Disconnected from the game';
+    // Twice in a row in single player, so that a passing state does not end it.
+    const needed = s.kind === 'single' ? 2 : 1;
+    let polls = 0;
     const watch = setInterval(() => {
-      if (!current(s) || client.state() > CA_DISCONNECTED) return;
-      end(s, client.cvar('com_errorMessage') || 'Disconnected from the game');
+      polls = current(s) && client.state() <= CA_DISCONNECTED ? polls + 1 : 0;
+      if (polls === needed) end(s, client.cvar('com_errorMessage') || gone);
     }, 500);
     s.cleanups.push(() => clearInterval(watch));
   }
 
   function matchCommands(settings: MatchSettings): string[] {
     const commands = [
+      // Told to joiners: the game's own `gamename` is baseq3 for the demo too.
+      `sets web_data ${baseGame}`,
       `set g_gametype ${integer(settings.gameType ?? 0, 0, 7)}`,
       `set g_spSkill ${integer(settings.skill ?? 2, 1, 5)}`,
     ];
@@ -721,9 +811,13 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
       },
       disconnected(peerId) {
         const address = s.peerIps.get(peerId);
-        if (address !== undefined) s.ipPeers.delete(address);
-        s.peerIps.delete(peerId);
+        forgetPeer(s, peerId);
         if (s.connected.delete(peerId)) {
+          // Otherwise the server holds the slot until it times out, and a player
+          // who rejoins a small match finds it full.
+          if (address !== undefined) {
+            s.worker?.postMessage({ type: 'command', text: `web_drop ${dotted(address)}` });
+          }
           emit({ type: 'peers', event: 'leave', peerId, count: s.connected.size });
         }
       },
@@ -741,19 +835,26 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     s.ipPeers.set(address, peerId);
   }
 
-  async function answerOffer(s: Session, offer: string): Promise<string> {
+  function forgetPeer(s: Session, peerId: string) {
+    const address = s.peerIps.get(peerId);
+    if (address !== undefined) s.ipPeers.delete(address);
+    s.peerIps.delete(peerId);
+    for (const [offer, held] of s.answers) if (held.peerId === peerId) s.answers.delete(offer);
+  }
+
+  function answerOffer(s: Session, offer: string): Promise<string> {
     const transport = s.transport;
-    if (!transport || !current(s)) throw new Error('The room is closed');
+    if (!transport || !current(s)) return Promise.reject(new Error('The room is closed'));
+    const held = s.answers.get(offer);
+    if (held) return held.answer;
     const peerId = randomHex(4);
     addPeer(s, peerId);
-    try {
-      return await transport.createAnswer(peerId, offer);
-    } catch (error) {
-      const address = s.peerIps.get(peerId);
-      if (address !== undefined) s.ipPeers.delete(address);
-      s.peerIps.delete(peerId);
+    const answer = transport.createAnswer(peerId, offer).catch((error: unknown) => {
+      forgetPeer(s, peerId);
       throw error;
-    }
+    });
+    s.answers.set(offer, { peerId, answer });
+    return answer;
   }
 
   async function startServer(
@@ -795,7 +896,7 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
         } else if (data.type === 'abort') {
           broken(data.reason);
         } else if (data.type === 'exit' && data.code !== 0) {
-          broken(`exit code ${data.code}`);
+          broken(data.reason || `exit code ${data.code}`);
         }
       };
       const args = [
@@ -807,11 +908,10 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
         // Half the default: the server draws nothing.
         ['com_hunkMegs', '64'],
         ['sv_hostname', `${playerName} match`],
-        // A joining client sends nothing while it loads, which takes long on slow machines.
-        ['sv_timeout', '90'],
         ['sv_allowDownload', '0'],
         ['rconPassword', ''],
         ...commonCvars,
+        ...netCvars('server', baseGame),
       ].flatMap(([key, value]) => ['+set', key as string, value as string]);
       worker.postMessage(
         { type: 'boot', args, baseGame, files, localPort, localIp: LOCAL_CLIENT_IP },
@@ -906,17 +1006,29 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     return new Quake3Error('connect', error instanceof Error ? error.message : String(error));
   }
 
-  async function createInvite(): Promise<string> {
-    const s = session;
-    if (s?.kind !== 'host' || !s.transport) throw new Quake3Error('engine', 'Not hosting');
+  async function invite(s: Session, transport: SignalledTransport): Promise<string> {
+    // An invitation nobody replied to would hold its slot for ten minutes.
+    if (s.invite && !s.connected.has(s.invite)) transport.disconnect(s.invite);
     const id = randomHex(4);
+    s.invite = id;
     addPeer(s, id);
     try {
-      return await encodeManual('invite', id, await s.transport.createOffer(id));
+      return await encodeManual('invite', id, await transport.createOffer(id));
     } catch (error) {
-      s.transport.disconnect(id);
+      transport.disconnect(id);
+      // In a full room the transport never had this peer, so it reports nothing.
+      forgetPeer(s, id);
       throw connectError(error);
     }
+  }
+
+  function createInvite(): Promise<string> {
+    const s = session;
+    if (s?.kind !== 'host' || !s.transport) {
+      return Promise.reject(new Quake3Error('engine', 'Not hosting'));
+    }
+    s.inviting ??= invite(s, s.transport).finally(() => (s.inviting = undefined));
+    return s.inviting;
   }
 
   async function acceptReply(reply: string): Promise<void> {
@@ -924,7 +1036,13 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     if (s?.kind !== 'host' || !s.transport) throw new Quake3Error('engine', 'Not hosting');
     try {
       const { id, sdp } = await decodeManual('reply', reply);
-      await s.transport.acceptAnswer(id, sdp);
+      // From here the invitation is in use, and a new one must not replace it.
+      const pending = s.invite === id;
+      if (pending) s.invite = undefined;
+      await s.transport.acceptAnswer(id, sdp).catch((error: unknown) => {
+        if (pending) s.invite ??= id;
+        throw error;
+      });
     } catch (error) {
       // The match goes on, so only this exchange fails.
       throw connectError(error);
@@ -985,12 +1103,12 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
   async function play(s: Session, open: Promise<void>, files: Quake3Files): Promise<void> {
     await open;
     phase('connecting');
-    const { gamename, mapname = '' } = await hostInfo(s);
-    if ((gamename === 'baseq3' || gamename === 'baseoa') && gamename !== baseGame) {
-      const kind = (game: string) => (game === 'baseq3' ? 'Quake III Arena' : 'OpenArena');
+    const { web_data, gamename = '', mapname = '' } = await hostInfo(s);
+    const theirs = web_data ?? gamename;
+    if (Object.hasOwn(GAME_NAMES, theirs) && theirs !== baseGame) {
       throw new Quake3Error(
         'data',
-        `The host is playing with ${kind(gamename)} data and you have ${kind(baseGame)} data`,
+        `The host is playing with ${GAME_NAMES[theirs]} data and you have ${GAME_NAMES[baseGame]} data`,
       );
     }
     const loaded = await loadFiles(s, files, mapname);
@@ -1081,6 +1199,8 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     } catch (error) {
       console.warn('Quake III did not shut down cleanly', error);
     } finally {
+      // After the last frame, in which the engine wrote any last change.
+      s.saveSettings?.();
       destroy(s);
       await s.roomClose?.().catch(error => console.warn('Could not leave the room', error));
     }
@@ -1102,9 +1222,13 @@ export function createQuake3(options: Quake3Options): Quake3Engine {
     if (!s) return;
     session = null;
     s.abort.abort(new Quake3Error('aborted', 'Cancelled'));
-    s.client?.command('disconnect');
-    s.client?.tick();
-    destroy(s);
+    try {
+      s.client?.command('disconnect');
+      s.client?.tick();
+    } finally {
+      s.saveSettings?.();
+      destroy(s);
+    }
     void s.roomClose?.();
     phase('idle');
   };

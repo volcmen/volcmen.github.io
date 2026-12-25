@@ -4,19 +4,24 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 import { CopyButton, FIELD, Labelled } from './fields';
-import type { Session } from './use-session';
+import { isGuest, type Session } from './use-session';
 
 const megabytes = (bytes: number) => (bytes / 1e6).toFixed(1);
 
 function headline({ request, phase }: Session): string {
-  const joining = request?.kind === 'join';
-  if (phase === 'signalling') return joining ? 'Looking for the host...' : 'Making your reply...';
+  if (phase === 'signalling') {
+    // With an invitation code there is no host to look for, only a reply to make.
+    return request?.kind === 'join' ? 'Looking for the host...' : 'Making your reply...';
+  }
   if (phase === 'awaiting-host') return 'Waiting for the host to paste your reply';
   if (phase === 'loading-data') {
-    return request?.retail ? 'Reading your game files...' : 'Downloading the game data...';
+    return request?.data.game === 'baseq3'
+      ? 'Reading your game files...'
+      : 'Downloading the game data...';
   }
   if (phase === 'starting-server') return 'Starting the server...';
-  if (phase === 'connecting') return joining ? 'Connecting to the host...' : 'Starting the game...';
+  if (phase === 'connecting')
+    return isGuest(request?.kind) ? 'Connecting to the host...' : 'Starting the game...';
   return 'Loading the engine...';
 }
 
