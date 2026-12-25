@@ -1,0 +1,91 @@
+{
+  "tag": "game-sources-v1",
+  "sources": [
+    {
+      "file": "ioquake3-2d3151f6.tar",
+      "games": ["quake3"],
+      "licence": "GPL-2.0-or-later",
+      "url": "https://github.com/ioquake/ioq3.git",
+      "commit": "2d3151f65e23f5959020ba030d68db546b6729f5",
+      "sha256": ""
+    },
+    {
+      "file": "openttd-16.0-source.tar.xz",
+      "games": ["openttd"],
+      "licence": "GPL-2.0",
+      "url": "https://cdn.openttd.org/openttd-releases/16.0/openttd-16.0-source.tar.xz",
+      "sha256": "d4eb1bd9cc1ad433b08c3098e6b45c99651f8c2547fc8c2264648379170df783"
+    },
+    {
+      "file": "opengfx-8.0.tar",
+      "games": ["openttd"],
+      "licence": "GPL-2.0",
+      "url": "https://github.com/OpenTTD/OpenGFX.git",
+      "sha256": "",
+      "commit": "e68bd9b7cb60305aa98c687b6836e0e0b08e2847"
+    },
+    {
+      "file": "opensfx-1.0.3-source.tar.xz",
+      "games": ["openttd"],
+      "licence": "CC-BY-SA-3.0",
+      "url": "https://cdn.openttd.org/opensfx-releases/1.0.3/opensfx-1.0.3-source.tar.xz",
+      "sha256": "43cacb3ca2d86e5729d19c7fcf2533e1bb9c9a32a39f515cf6cbe665ec32635c"
+    },
+    {
+      "file": "openarena-088-data_0.8.8.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-088-data/openarena-088-data_0.8.8.orig.tar.bz2",
+      "sha256": "66db4a12ed575f4fee8eb2171acdd925c105e3b49570a12baf99968d13d302f0"
+    },
+    {
+      "file": "openarena-085-data_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-085-data/openarena-085-data_0.8.5split.orig.tar.bz2",
+      "sha256": "3e75fe284217c1c670c6232db5929a0dd02bef4df6e63276495b1cfa2a483c0b"
+    },
+    {
+      "file": "openarena-data_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-data/openarena-data_0.8.5split.orig.tar.bz2",
+      "sha256": "66c7bcf44022ce96331c15718e7145d5367aa23bff95e2fce7abfc844ae6e588"
+    },
+    {
+      "file": "openarena-maps_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-maps/openarena-maps_0.8.5split.orig.tar.bz2",
+      "sha256": "f9922a8e080e5f1de3e190deb355f50f8ca1700dcbe28aab88be07e6a45dea60"
+    },
+    {
+      "file": "openarena-misc_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-misc/openarena-misc_0.8.5split.orig.tar.bz2",
+      "sha256": "ba65afb212c6909e974b32d9f0b2696e33c579bf63e44e1d9320c7b183f00c6c"
+    },
+    {
+      "file": "openarena-players_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-players/openarena-players_0.8.5split.orig.tar.bz2",
+      "sha256": "7e443d7171414ae97514209e2512388d616dafbaadfdcf63204821491ffcb5c6"
+    },
+    {
+      "file": "openarena-players-mature_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-players-mature/openarena-players-mature_0.8.5split.orig.tar.bz2",
+      "sha256": "791a2cb1c906d2a62c116b4c423cdcb4261bd62ceee49e944ec5ff89bc4118a5"
+    },
+    {
+      "file": "openarena-textures_0.8.5split.orig.tar.bz2",
+      "games": ["quake3"],
+      "licence": "GPL-2.0",
+      "url": "https://deb.debian.org/debian/pool/main/o/openarena-textures/openarena-textures_0.8.5split.orig.tar.bz2",
+      "sha256": "40229bb6852675e29684817af80b66a839c89b7062043ff3df5f3f420846bb0a"
+    }
+  ]
+}

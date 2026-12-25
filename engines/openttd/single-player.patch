@@ -1,0 +1,64 @@
+diff --git i/os/emscripten/pre.js w/os/emscripten/pre.js
+index 8e46ae3..6b430a0 100644
+--- i/os/emscripten/pre.js
++++ w/os/emscripten/pre.js
+@@ -1,4 +1,4 @@
+-Module.arguments.push('-mnull', '-snull', '-vsdl');
++Module.arguments.push('-mnull', '-ssdl', '-vsdl');
+ Module['websocket'] = { url: function(host, port, proto) {
+     /* openttd.org hosts a WebSocket proxy for the content service. */
+     if (host == "content.openttd.org" && port == 3978 && proto == "tcp") {
+diff --git i/src/intro_gui.cpp w/src/intro_gui.cpp
+index 0214634..cb7e348 100644
+--- i/src/intro_gui.cpp
++++ w/src/intro_gui.cpp
+@@ -342,7 +342,9 @@ static constexpr std::initializer_list<NWidgetPart> _nested_select_game_widgets
+ 
+ 			/* Multi player */
+ 			NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_normal, 0),
++#ifndef __EMSCRIPTEN__
+ 				NWidget(WWT_PUSHIMGTEXTBTN, Colours::Orange, WID_SGI_PLAY_NETWORK), SetToolbarMinimalSize(1), SetSpriteStringTip(SPR_IMG_COMPANY_GENERAL, STR_INTRO_MULTIPLAYER, STR_INTRO_TOOLTIP_MULTIPLAYER), SetAlignment({AlignmentH::Start, AlignmentV::Middle}), SetFill(1, 0),
++#endif
+ 			EndContainer(),
+ 
+ 			NWidget(NWID_SELECTION, Colours::Invalid, WID_SGI_BASESET_SELECTION),
+@@ -360,7 +362,9 @@ static constexpr std::initializer_list<NWidgetPart> _nested_select_game_widgets
+ 			/* Other */
+ 			NWidget(NWID_VERTICAL), SetPIP(0, WidgetDimensions::unscaled.vsep_normal, 0),
+ 				NWidget(WWT_PUSHIMGTEXTBTN, Colours::Orange, WID_SGI_OPTIONS), SetToolbarMinimalSize(1), SetSpriteStringTip(SPR_IMG_SETTINGS, STR_INTRO_GAME_OPTIONS, STR_INTRO_TOOLTIP_GAME_OPTIONS), SetAlignment({AlignmentH::Start, AlignmentV::Middle}), SetFill(1, 0),
++#ifndef __EMSCRIPTEN__
+ 				NWidget(WWT_PUSHIMGTEXTBTN, Colours::Orange, WID_SGI_CONTENT_DOWNLOAD), SetToolbarMinimalSize(1), SetSpriteStringTip(SPR_IMG_SHOW_VEHICLES, STR_INTRO_ONLINE_CONTENT, STR_INTRO_TOOLTIP_ONLINE_CONTENT), SetAlignment({AlignmentH::Start, AlignmentV::Middle}), SetFill(1, 0),
++#endif
+ 				NWidget(WWT_PUSHIMGTEXTBTN, Colours::Orange, WID_SGI_EDIT_SCENARIO), SetToolbarMinimalSize(1), SetSpriteStringTip(SPR_IMG_SMALLMAP, STR_INTRO_SCENARIO_EDITOR, STR_INTRO_TOOLTIP_SCENARIO_EDITOR), SetAlignment({AlignmentH::Start, AlignmentV::Middle}), SetFill(1, 0),
+ 				NWidget(WWT_PUSHIMGTEXTBTN, Colours::Orange, WID_SGI_HELP), SetToolbarMinimalSize(1), SetSpriteStringTip(SPR_IMG_QUERY, STR_INTRO_HELP, STR_INTRO_TOOLTIP_HELP), SetAlignment({AlignmentH::Start, AlignmentV::Middle}), SetFill(1, 0),
+ 			EndContainer(),
+diff --git i/src/network/network.cpp w/src/network/network.cpp
+index 3c7fa3d..09863e6 100644
+--- i/src/network/network.cpp
++++ w/src/network/network.cpp
+@@ -1321,7 +1321,12 @@ void NetworkStartUp()
+ 	Debug(Facility::Net, Severity::Notice, "Starting network");
+ 
+ 	/* Network is available */
++#ifdef __EMSCRIPTEN__
++	/* Single-player web build: no network features, so nothing is contacted. */
++	_network_available = false;
++#else
+ 	_network_available = NetworkCoreInitialize();
++#endif
+ 	_network_dedicated = false;
+ 
+ 	_network_game_info = {};
+diff --git i/src/openttd.cpp w/src/openttd.cpp
+index f392064..08aa112 100644
+--- i/src/openttd.cpp
++++ w/src/openttd.cpp
+@@ -1150,7 +1150,7 @@ void SwitchToMode(SwitchMode new_mode)
+ 				ShowErrorMessage(GetEncodedString(STR_WARNING_FALLBACK_SOUNDSET), {}, WarningLevel::Critical);
+ 				BaseSounds::ini_set = BaseSounds::GetUsedSet()->name;
+ 			}
+-			if (_settings_client.network.participate_survey == ParticipateSurvey::Ask) {
++			if (_network_available && _settings_client.network.participate_survey == ParticipateSurvey::Ask) {
+ 				/* No matter how often you go back to the main menu, only ask the first time. */
+ 				static bool asked_once = false;
+ 				if (!asked_once) {

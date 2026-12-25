@@ -1,0 +1,40 @@
+{
+  "files": [
+    {
+      "file": "oa-base.pk3",
+      "bytes": 48925998,
+      "sha256": "747733ae1f34f68a7d8779c2924751960844bbdcf8b1c1c7642cda30a730eac1",
+      "required": true
+    },
+    {
+      "file": "map-oa_dm1.pk3",
+      "bytes": 3458505,
+      "sha256": "3b78724e7fc8f7984242dc596521694614a827c8dadc199adf22594abe5f769b",
+      "map": "oa_dm1"
+    },
+    {
+      "file": "map-aggressor.pk3",
+      "bytes": 2289086,
+      "sha256": "a44f761d87f637c20285757f6708c5a6fc544bebf8858ff0198ff8e0ccc7d2ea",
+      "map": "aggressor"
+    },
+    {
+      "file": "map-oa_dm7.pk3",
+      "bytes": 1800253,
+      "sha256": "66e31ece78407bdc92ca9f71dcca6d4f6f870ce5e6b1b3e1bf48aa44a3c3ce60",
+      "map": "oa_dm7"
+    },
+    {
+      "file": "map-oa_shine.pk3",
+      "bytes": 1420721,
+      "sha256": "42761b8d4a3c3603e96731617b45ebcd33ef9f1b4ef0230d891c2de881b11423",
+      "map": "oa_shine"
+    },
+    {
+      "file": "map-ps37ctf2.pk3",
+      "bytes": 1387305,
+      "sha256": "da40b76bb5302d841c96ff0bfa9980aaa17641091a48ec6e58c016f296ba18f3",
+      "map": "ps37ctf2"
+    }
+  ]
+}

@@ -13,6 +13,7 @@ ignorePatterns = [
   "build/**",
   "next-env.d.ts",
   "public/doom/**",
+  "public/openttd/**",
   "components/ui/**",
 ]
 
@@ -226,6 +227,7 @@ ignorePatterns = [
   "build/**",
   "next-env.d.ts",
   "public/doom/**",
+  "public/openttd/**",
   "components/ui/**",
 ]
 

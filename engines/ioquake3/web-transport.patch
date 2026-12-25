@@ -1,0 +1,346 @@
+diff --git i/cmake/platforms/emscripten.cmake w/cmake/platforms/emscripten.cmake
+index 6948845..73afc4e 100644
+--- i/cmake/platforms/emscripten.cmake
++++ w/cmake/platforms/emscripten.cmake
+@@ -8,7 +8,7 @@ set(CMAKE_EXECUTABLE_SUFFIX ".js")
+ set(CMAKE_SHARED_LIBRARY_SUFFIX ".wasm")
+ 
+ # Disable options that don't make sense for emscripten
+-set(BUILD_SERVER OFF CACHE INTERNAL "")
++set(BUILD_SERVER ON CACHE INTERNAL "")
+ set(BUILD_RENDERER_GL1 OFF CACHE INTERNAL "")
+ set(USE_RENDERER_DLOPEN OFF CACHE INTERNAL "")
+ set(USE_OPENAL_DLOPEN OFF CACHE INTERNAL "")
+@@ -20,15 +20,30 @@ set(CMAKE_INTERPROCEDURAL_OPTIMIZATION FALSE)
+ 
+ list(APPEND CLIENT_LINK_OPTIONS
+     -sTOTAL_MEMORY=256MB
++    -sALLOW_MEMORY_GROWTH=1
+     -sSTACK_SIZE=5MB
+     -sMIN_WEBGL_VERSION=1
+     -sMAX_WEBGL_VERSION=2
+-    -sEXPORTED_RUNTIME_METHODS=FS,addRunDependency,removeRunDependency
++    -sEXPORTED_RUNTIME_METHODS=FS,ccall,addRunDependency,removeRunDependency
+     -sEXIT_RUNTIME=1
+     -sEXPORT_ES6
+     -sEXPORT_NAME=${CLIENT_NAME}
+ )
+ 
++# The dedicated server runs in a web worker. WORKERFS lets it read the game
++# data straight from Blobs without copying them into memory.
++list(APPEND SERVER_LINK_OPTIONS
++    -sTOTAL_MEMORY=128MB
++    -sALLOW_MEMORY_GROWTH=1
++    -sSTACK_SIZE=5MB
++    -sEXPORTED_RUNTIME_METHODS=FS,WORKERFS,ccall,addRunDependency,removeRunDependency
++    -sEXIT_RUNTIME=1
++    -sEXPORT_ES6
++    -sEXPORT_NAME=${SERVER_NAME}
++    -sENVIRONMENT=worker
++    -lworkerfs.js
++)
++
+ option(EMSCRIPTEN_PRELOAD_FILE "Preload game files into .data file" OFF)
+ 
+ if(EMSCRIPTEN_PRELOAD_FILE)
+diff --git i/code/client/cl_main.c w/code/client/cl_main.c
+index d8c8c66..7fcd81b 100644
+--- i/code/client/cl_main.c
++++ w/code/client/cl_main.c
+@@ -22,6 +22,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ // cl_main.c  -- client main loop
+ 
+ #include "client.h"
++#ifdef __EMSCRIPTEN__
++#include <emscripten/emscripten.h>
++#endif
+ #include <limits.h>
+ 
+ #include "../sys/sys_local.h"
+@@ -3542,6 +3545,13 @@ void CL_Sayto_f( void ) {
+ CL_Init
+ ====================
+ */
++#ifdef __EMSCRIPTEN__
++EMSCRIPTEN_KEEPALIVE int Q3_ClientState( void )
++{
++	return clc.state;
++}
++#endif
++
+ void CL_Init( void ) {
+ 	Com_Printf( "----- Client Initialization -----\n" );
+ 
+@@ -3607,7 +3617,11 @@ void CL_Init( void ) {
+ 
+ 	cl_showMouseRate = Cvar_Get ("cl_showmouserate", "0", 0);
+ 
++	#ifdef __EMSCRIPTEN__
++	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ROM);
++#else
+ 	cl_allowDownload = Cvar_Get ("cl_allowDownload", "0", CVAR_ARCHIVE);
++#endif
+ 
+ 	cl_conXOffset = Cvar_Get ("cl_conXOffset", "0", 0);
+ #ifdef __APPLE__
+diff --git i/code/qcommon/common.c w/code/qcommon/common.c
+index d97312c..2d97200 100644
+--- i/code/qcommon/common.c
++++ w/code/qcommon/common.c
+@@ -3144,6 +3144,15 @@ void Com_Frame( void ) {
+ 	else
+ 		minMsec = 1;
+ 
++#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
++	// A web worker must return to its event loop to receive packets, so run
++	// the frame when it is due instead of waiting for it here.
++	if(com_sv_running->integer)
++		SV_SendQueuedPackets();
++	NET_Sleep(0);
++	if(Com_TimeVal(minMsec))
++		return;
++#else
+ 	do
+ 	{
+ 		if(com_sv_running->integer)
+@@ -3163,6 +3172,7 @@ void Com_Frame( void ) {
+ 		else
+ 			NET_Sleep(timeVal - 1);
+ 	} while(Com_TimeVal(minMsec));
++#endif
+ 	
+ 	IN_Frame();
+ 
+diff --git i/code/qcommon/net_chan.c w/code/qcommon/net_chan.c
+index e1a27fd..fb801c5 100644
+--- i/code/qcommon/net_chan.c
++++ w/code/qcommon/net_chan.c
+@@ -47,7 +47,13 @@ to the new value before sending out any replies.
+ */
+ 
+ 
++#ifdef __EMSCRIPTEN__
++// Keep each datagram inside one SCTP packet of a WebRTC data channel, so that
++// losing one packet on the wire loses one engine fragment.
++#define	MAX_PACKETLEN			1150
++#else
+ #define	MAX_PACKETLEN			1400		// max size of a network packet
++#endif
+ 
+ #define	FRAGMENT_SIZE			(MAX_PACKETLEN - 100)
+ #define	PACKET_HEADER			10			// two ints and a short
+diff --git i/code/qcommon/net_ip.c w/code/qcommon/net_ip.c
+index 294e4c0..ca80693 100644
+--- i/code/qcommon/net_ip.c
++++ w/code/qcommon/net_ip.c
+@@ -23,6 +23,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
+ #include "../qcommon/q_shared.h"
+ #include "../qcommon/qcommon.h"
+ 
++#ifdef __EMSCRIPTEN__
++#include <emscripten/em_js.h>
++#endif
++
+ #ifdef _WIN32
+ #	include <winsock2.h>
+ #	include <ws2tcpip.h>
+@@ -364,6 +368,18 @@ Sys_StringToAdr
+ =============
+ */
+ qboolean Sys_StringToAdr( const char *s, netadr_t *a, netadrtype_t family ) {
++#ifdef __EMSCRIPTEN__
++	// Only the numeric synthetic addresses exist; there is no name resolution.
++	struct in_addr in;
++
++	if( family == NA_IP6 || inet_pton( AF_INET, s, &in ) != 1 )
++		return qfalse;
++
++	memset( a, 0, sizeof( *a ) );
++	a->type = NA_IP;
++	memcpy( a->ip, &in.s_addr, sizeof( a->ip ) );
++	return qtrue;
++#endif
+ 	struct sockaddr_storage sadr;
+ 	sa_family_t fam;
+ 	
+@@ -527,6 +543,53 @@ NET_GetPacket
+ Receive one packet
+ ==================
+ */
++#ifdef __EMSCRIPTEN__
++/*
++Web transport. There are no sockets: raw datagrams are exchanged with
++Module.q3net, a JavaScript object supplied by the embedding page or worker.
++
++  Module.q3net.send( ip, port, Uint8Array )   ip is a big-endian packed IPv4
++  Module.q3net.recv() -> { ip, port, data } | undefined
++
++Peers only ever see synthetic addresses chosen by the JavaScript side, so a
++remote peer cannot pick or spoof the address it is known by.
++*/
++EM_JS( void, Web_SendPacket, ( unsigned int ip, int port, const void *data, int length ), {
++	const net = Module["q3net"];
++	if( net ) net.send( ip >>> 0, port, HEAPU8.slice( data, data + length ) );
++} );
++
++EM_JS( int, Web_RecvPacket, ( unsigned char *ip, int *port, unsigned char *data, int maxLength ), {
++	const net = Module["q3net"];
++	for( ;; ) {
++		const packet = net && net.recv();
++		if( !packet ) return -1;
++		const length = packet.data.length;
++		if( length === 0 || length >= maxLength ) continue;
++		for( let i = 0; i < 4; i++ ) HEAPU8[ip + i] = ( packet.ip >>> ( 24 - 8 * i ) ) & 255;
++		HEAP32[port >> 2] = packet.port;
++		HEAPU8.set( packet.data, data );
++		return length;
++	}
++} );
++
++qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
++{
++	int port = 0;
++	int length;
++
++	memset( net_from, 0, sizeof( *net_from ) );
++	length = Web_RecvPacket( net_from->ip, &port, net_message->data, net_message->maxsize );
++	if( length < 0 )
++		return qfalse;
++
++	net_from->type = NA_IP;
++	net_from->port = BigShort( (short) port );
++	net_message->readcount = 0;
++	net_message->cursize = length;
++	return qtrue;
++}
++#else
+ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
+ {
+ 	int 	ret;
+@@ -638,6 +701,8 @@ qboolean NET_GetPacket(netadr_t *net_from, msg_t *net_message, fd_set *fdr)
+ 	return qfalse;
+ }
+ 
++#endif // !__EMSCRIPTEN__
++
+ //=============================================================================
+ 
+ static char socksBuf[4096];
+@@ -657,6 +722,15 @@ void Sys_SendPacket( int length, const void *data, netadr_t to ) {
+ 		return;
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	if( to.type == NA_IP && net_enabled && net_enabled->integer )
++	{
++		Web_SendPacket( ( (unsigned int) to.ip[0] << 24 ) | ( to.ip[1] << 16 ) | ( to.ip[2] << 8 ) | to.ip[3],
++			(unsigned short) BigShort( to.port ), data, length );
++	}
++	return;
++#endif
++
+ 	if( (ip_socket == INVALID_SOCKET && to.type == NA_IP) ||
+ 		(ip_socket == INVALID_SOCKET && to.type == NA_BROADCAST) ||
+ 		(ip6_socket == INVALID_SOCKET && to.type == NA_IP6) ||
+@@ -1561,6 +1635,11 @@ void NET_Config( qboolean enableNetworking ) {
+ 		
+ 	}
+ 
++#ifdef __EMSCRIPTEN__
++	// no sockets to open
++	return;
++#endif
++
+ 	if( start )
+ 	{
+ 		if (net_enabled->integer)
+@@ -1669,6 +1748,12 @@ void NET_Sleep(int msec)
+ 	if(msec < 0)
+ 		msec = 0;
+ 
++#ifdef __EMSCRIPTEN__
++	// Never block: the browser event loop delivers packets between frames.
++	NET_Event( NULL );
++	return;
++#endif
++
+ 	FD_ZERO(&fdr);
+ 
+ 	if(ip_socket != INVALID_SOCKET)
+diff --git i/code/server/sv_init.c w/code/server/sv_init.c
+index 063b87c..ea4a1ca 100644
+--- i/code/server/sv_init.c
++++ w/code/server/sv_init.c
+@@ -669,7 +669,11 @@ void SV_Init (void)
+ 	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP );
+ 	Cvar_Get ("nextmap", "", CVAR_TEMP );
+ 
++	#ifdef __EMSCRIPTEN__
++	sv_allowDownload = Cvar_Get ("sv_allowDownload", "0", CVAR_SERVERINFO | CVAR_ROM);
++#else
+ 	sv_allowDownload = Cvar_Get ("sv_allowDownload", "0", CVAR_SERVERINFO);
++#endif
+ 	Cvar_Get ("sv_dlURL", "", CVAR_SERVERINFO | CVAR_ARCHIVE);
+ 	
+ 	sv_master[0] = Cvar_Get("sv_master1", MASTER_SERVER_NAME, 0);
+diff --git i/code/server/sv_main.c w/code/server/sv_main.c
+index 88435bf..8c1abfb 100644
+--- i/code/server/sv_main.c
++++ w/code/server/sv_main.c
+@@ -707,6 +707,10 @@ Redirect all printfs
+ ===============
+ */
+ static void SVC_RemoteCommand( netadr_t from, msg_t *msg ) {
++#ifdef __EMSCRIPTEN__
++	// Peers are untrusted; the web build has no remote console.
++	return;
++#endif
+ 	qboolean	valid;
+ 	char		remaining[1024];
+ 	// TTimo - scaled down to accumulate, but not overflow anything network wise, print wise etc.
+diff --git i/code/sys/sys_main.c w/code/sys/sys_main.c
+index e3b63cb..abea0f3 100644
+--- i/code/sys/sys_main.c
++++ w/code/sys/sys_main.c
+@@ -777,6 +777,29 @@ void Sys_SigHandler( int signal )
+ 		Sys_Exit( 2 );
+ }
+ 
++#ifdef __EMSCRIPTEN__
++/*
++Entry points for the embedding JavaScript. These are local calls made by the
++page that runs the engine; nothing here is reachable from the network.
++*/
++EMSCRIPTEN_KEEPALIVE void Q3_Command( const char *text )
++{
++	Cbuf_AddText( text );
++	Cbuf_AddText( "\n" );
++}
++
++EMSCRIPTEN_KEEPALIVE const char *Q3_Cvar( const char *name )
++{
++	return Cvar_VariableString( name );
++}
++
++// Run one frame while requestAnimationFrame is suspended (hidden page).
++EMSCRIPTEN_KEEPALIVE void Q3_Tick( void )
++{
++	Com_Frame( );
++}
++#endif
++
+ /*
+ =================
+ main
+@@ -887,7 +910,10 @@ int main( int argc, char **argv )
+ 	signal( SIGTERM, Sys_SigHandler );
+ 	signal( SIGINT, Sys_SigHandler );
+ 
+-#ifdef __EMSCRIPTEN__
++#if defined(__EMSCRIPTEN__) && defined(DEDICATED)
++	// requestAnimationFrame stops with the page; use timers in the server worker.
++	emscripten_set_main_loop( Com_Frame, 100, 1 );
++#elif defined(__EMSCRIPTEN__)
+ 	emscripten_set_main_loop( Com_Frame, 0, 1 );
+ #else
+ 	while( 1 )

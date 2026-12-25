@@ -1,0 +1,23 @@
+Game data in this directory: a subset of OpenArena 0.8.8
+=======================================================
+
+Copyright (C) 2005-2012 the OpenArena Team and contributors (see CREDITS.txt),
+and, for the game code, (C) 1999-2005 id Software, Inc. and others.
+Project: https://openarena.ws/
+
+This program is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation; either version 2 of the License, or (at your option) any later
+version. It is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR
+A PARTICULAR PURPOSE. The full licence is in COPYING.txt.
+
+This is NOT the original OpenArena distribution and not endorsed by it. Changes
+made on 2026-12-24:
+ - only the files needed for a few maps and player models are kept;
+ - they are regrouped into oa-base.pk3 and one pk3 per map;
+ - scripts/arenas.txt and scripts/bots.txt are rewritten to list only the maps
+   and characters that are included.
+No image, sound, model, map or game code file has been altered.
+
+No data from Quake III Arena is included. "Quake" is a trademark of its owner.

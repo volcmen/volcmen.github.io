@@ -1,7 +1,9 @@
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 
-export async function createPreviewHandler(directory: string) {
+import { RETAIL_NAMES } from '../components/games/quake3/retail-paks';
+
+export async function createPreviewHandler(directory: string, baseq3?: string) {
   if (!(await Bun.file(resolve(directory, 'index.html')).exists())) {
     throw new Error('Static export is missing. Run bun run build before bun run start.');
   }
@@ -14,6 +16,15 @@ export async function createPreviewHandler(directory: string) {
     followSymlinks: false,
   })) {
     files.set(`/${file}`, Bun.file(resolve(directory, file)));
+  }
+
+  const packs = new Map<string, Bun.BunFile>();
+  if (baseq3) {
+    for (const name of RETAIL_NAMES) {
+      const pack = Bun.file(resolve(baseq3, name));
+      if (!(await pack.exists())) throw new Error(`Missing Quake III file: ${name}`);
+      packs.set(`/quake3/baseq3/${name}`, pack);
+    }
   }
 
   return (request: Request) => {
@@ -29,6 +40,12 @@ export async function createPreviewHandler(directory: string) {
       return new Response('Bad Request', { status: 400 });
     }
 
+    const pack = packs.get(pathname);
+    if (pack && url.hostname === '127.0.0.1') {
+      return new Response(request.method === 'HEAD' ? null : pack, {
+        headers: { 'Cache-Control': 'no-store', 'Cross-Origin-Resource-Policy': 'same-origin' },
+      });
+    }
     let file = files.get(pathname);
     if (!file) {
       const directoryPath = pathname.endsWith('/') ? pathname : `${pathname}/`;
@@ -62,7 +79,10 @@ if (import.meta.main) {
   const server = Bun.serve({
     hostname: values.hostname,
     port,
-    fetch: await createPreviewHandler(resolve(import.meta.dir, '../out')),
+    fetch: await createPreviewHandler(
+      resolve(import.meta.dir, '../out'),
+      values.hostname === '127.0.0.1' ? process.env.QUAKE3_BASEQ3 : undefined,
+    ),
   });
   console.log(`Static preview running at ${server.url}`);
 }

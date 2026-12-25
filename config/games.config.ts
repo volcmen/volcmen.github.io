@@ -1,4 +1,13 @@
-import { BrainCircuit, Crosshair, Gamepad2, LucideIcon, Skull, Zap } from 'lucide-react';
+import {
+  BrainCircuit,
+  Crosshair,
+  Gamepad2,
+  LucideIcon,
+  Skull,
+  Target,
+  TrainFront,
+  Zap,
+} from 'lucide-react';
 
 type GameStatus = 'active' | 'coming-soon' | 'in-development';
 
@@ -43,6 +52,46 @@ const GAMES_CONFIG: GameConfig[] = [
     tags: ['Keyboard', 'Fullscreen'],
     status: 'active',
     buttonText: 'C:\\> DOOM.EXE_',
+  },
+  {
+    id: 'quake3',
+    title: 'QUAKE III',
+    description: 'Arena shooter with bots and online matches',
+    content:
+      'The ioquake3 engine compiled to WebAssembly with the free OpenArena data, or with your own Quake III Arena pak0.pk3 plus the included 1.32 point release. Fight bots, or host a match and send friends the link: the host tab is the server.',
+    href: '/games/quake3',
+    icon: Target,
+    badges: [
+      {
+        variant: 'outline',
+        text: 'P2P',
+        icon: Zap,
+        className: 'bg-secondary/10 border-secondary/40 text-secondary font-bold',
+      },
+    ],
+    tags: ['Multiplayer', 'Keyboard + Mouse', 'Fullscreen'],
+    status: 'active',
+    buttonText: 'ENTER THE ARENA',
+  },
+  {
+    id: 'openttd',
+    title: 'OPENTTD',
+    description: 'Build a transport empire',
+    content:
+      'OpenTTD 16.0 compiled to WebAssembly with free graphics and sounds. Single player, with saved games kept in your browser.',
+    href: '/games/openttd',
+    icon: TrainFront,
+    badges: [
+      {
+        variant: 'outline',
+        text: 'WASM',
+        icon: Zap,
+        className: 'bg-secondary/10 border-secondary/40 text-secondary font-bold',
+      },
+    ],
+    tags: ['Single player', 'Mouse', 'Saves'],
+    status: 'active',
+    buttonText: 'START TYCOON',
   },
   {
     id: 'proz-zero-game',
