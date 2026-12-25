@@ -11,7 +11,7 @@ to them. Git sources are archived from the pinned commit. The folder has to be
 outside the repository.
 
 Attach every file in that folder to a GitHub Release with the tag
-`game-sources-v1`; the Quake III and OpenTTD pages and READMEs link to it. When a
+`game-sources-v1`; the Quake III page and READMEs link to it. When a
 version changes, update the manifest and publish a new tag.
 
 This site's own patches and build scripts are not in the archives: they are in

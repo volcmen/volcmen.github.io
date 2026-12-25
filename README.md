@@ -69,7 +69,7 @@ the previous core, TypeScript, import, and Next.js rules. React checks use Bun's
 built-in React and Hooks rules; the old React X naming, leak-detection, and
 API-preference rules without native equivalents are no longer included.
 Formatting uses single quotes, semicolons, sorted imports, and Tailwind class
-sorting. Vendored files (`public/doom/`, `public/openttd/`),
+sorting. Vendored files (`public/doom/`),
 generated UI components, and build outputs are excluded. Our own page scripts in
 `engines/` are checked. Existing `eslint-disable` comments remain supported by Bun's linter.
 
@@ -80,11 +80,10 @@ Each game under `/games` is a page in `app/games/` with its components in
 `public/assets/images/games/<id>/`. The engines are prebuilt WebAssembly, checked
 in under `public/`, so a normal build does not compile them.
 
-| Game                 | Engine and data   | Build scripts                                                                                                          | Rebuild                                                                          |
-| -------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Doom                 | `public/doom/`    | none                                                                                                                   | prebuilt only                                                                    |
-| Quake III (ioquake3) | `public/quake3/`  | [`engines/ioquake3/`](engines/ioquake3/README.md), data: [`engines/openarena-data/`](engines/openarena-data/README.md) | `./engines/ioquake3/build.sh`, `bun engines/openarena-data/build.ts <input-dir>` |
-| OpenTTD              | `public/openttd/` | [`engines/openttd/`](engines/openttd/README.md)                                                                        | `./engines/openttd/build.sh`                                                     |
+| Game                 | Engine and data  | Build scripts                                                                                                          | Rebuild                                                                          |
+| -------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Doom                 | `public/doom/`   | none                                                                                                                   | prebuilt only                                                                    |
+| Quake III (ioquake3) | `public/quake3/` | [`engines/ioquake3/`](engines/ioquake3/README.md), data: [`engines/openarena-data/`](engines/openarena-data/README.md) | `./engines/ioquake3/build.sh`, `bun engines/openarena-data/build.ts <input-dir>` |
 
 The engine builds need a running Docker daemon and network access. Corresponding
 source for the GPL parts is described in

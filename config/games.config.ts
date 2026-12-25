@@ -1,13 +1,4 @@
-import {
-  BrainCircuit,
-  Crosshair,
-  Gamepad2,
-  LucideIcon,
-  Skull,
-  Target,
-  TrainFront,
-  Zap,
-} from 'lucide-react';
+import { BrainCircuit, Crosshair, Gamepad2, LucideIcon, Skull, Target, Zap } from 'lucide-react';
 
 type GameStatus = 'active' | 'coming-soon' | 'in-development';
 
@@ -72,26 +63,6 @@ const GAMES_CONFIG: GameConfig[] = [
     tags: ['Multiplayer', 'Keyboard + Mouse', 'Fullscreen'],
     status: 'active',
     buttonText: 'ENTER THE ARENA',
-  },
-  {
-    id: 'openttd',
-    title: 'OPENTTD',
-    description: 'Build a transport empire',
-    content:
-      'OpenTTD 16.0 compiled to WebAssembly with free graphics and sounds. Single player, with saved games kept in your browser.',
-    href: '/games/openttd',
-    icon: TrainFront,
-    badges: [
-      {
-        variant: 'outline',
-        text: 'WASM',
-        icon: Zap,
-        className: 'bg-secondary/10 border-secondary/40 text-secondary font-bold',
-      },
-    ],
-    tags: ['Single player', 'Mouse', 'Saves'],
-    status: 'active',
-    buttonText: 'START TYCOON',
   },
   {
     id: 'proz-zero-game',

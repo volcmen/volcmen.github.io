@@ -10,28 +10,6 @@
       "sha256": ""
     },
     {
-      "file": "openttd-16.0-source.tar.xz",
-      "games": ["openttd"],
-      "licence": "GPL-2.0",
-      "url": "https://cdn.openttd.org/openttd-releases/16.0/openttd-16.0-source.tar.xz",
-      "sha256": "d4eb1bd9cc1ad433b08c3098e6b45c99651f8c2547fc8c2264648379170df783"
-    },
-    {
-      "file": "opengfx-8.0.tar",
-      "games": ["openttd"],
-      "licence": "GPL-2.0",
-      "url": "https://github.com/OpenTTD/OpenGFX.git",
-      "sha256": "",
-      "commit": "e68bd9b7cb60305aa98c687b6836e0e0b08e2847"
-    },
-    {
-      "file": "opensfx-1.0.3-source.tar.xz",
-      "games": ["openttd"],
-      "licence": "CC-BY-SA-3.0",
-      "url": "https://cdn.openttd.org/opensfx-releases/1.0.3/opensfx-1.0.3-source.tar.xz",
-      "sha256": "43cacb3ca2d86e5729d19c7fcf2533e1bb9c9a32a39f515cf6cbe665ec32635c"
-    },
-    {
       "file": "openarena-088-data_0.8.8.orig.tar.bz2",
       "games": ["quake3"],
       "licence": "GPL-2.0",
